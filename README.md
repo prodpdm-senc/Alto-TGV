@@ -12,6 +12,8 @@ Visite 3D de ce que 184 km de TGV changeraient entre Montréal et Ottawa : tunne
 
 « Impact en chiffres » résume le temps de parcours, les ouvrages et les terres agricoles. Vues : poursuite, drone et cinéma. Les réglages changent la saison, l'heure, le ciel, le service et la qualité d'image.
 
+`etude/` est la carte et l'étude à l'origine du simulateur : vitesses, gares et hypothèses.
+
 ## Lancer sur son ordinateur
 
 Le navigateur refuse de lire les données si on ouvre `index.html` directement. Dans ce dossier :

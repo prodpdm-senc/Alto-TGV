@@ -4437,7 +4437,7 @@ function results() {
   for (let i = 0; i < N; i++) if (!inTun(i * DS)) R.via[i] === '1' ? via++ : sol++;
   const x = J.x.filter(x => x[2] === 'under' || x[2] === 'over').length;
   $('rtab').innerHTML = [
-    ['Ligne en tunnel', fr((LAV - 1002) / 1000, 1) + ' km'],
+    ['Ligne en tunnel', fr((LAV - 1022) / 1000, 1) + ' km'],
     ['Ligne sur viaducs et ponts', fr((via * DS) / 1000, 1) + ' km'],
     ['Ligne au sol', fr((sol * DS) / 1000, 1) + ' km'],
     ['Croisements de routes avec un pont', `${x} sur ${J.x.length}`],
@@ -5577,7 +5577,7 @@ if (AG.st) {
 // ---------- visite guidée : arrêts dans sim/visite.js ----------
 const CHIFFRES = {
   finTunnel: fr(LAV / 1000, 1),
-  kmTunnel: fr((LAV - 1002) / 1000, 1),
+  kmTunnel: fr((LAV - 1022) / 1000, 1),
   passages: AG.p.length,
   accesApres: AG.st && AG.st.ap[0],
   accesAvant: AG.st && AG.st.av[0],
@@ -5717,7 +5717,15 @@ $('dep').addEventListener('keydown', e => {
     }
   }
 });
-depOuvre();
+// lien avec la page « Carte et étude » : #km=54.2 ouvre le simulateur à cet endroit, et le lien de retour garde la position
+document.querySelectorAll('a[href="etude/"]').forEach(a => a.addEventListener('click', () => (a.href = depOuvre.fait ? 'etude/#km=' + fr(cur.s / 1000, 1).replace(',', '.') : 'etude/')));
+const lien = /^#km=([\d.]+)$/.exec(location.hash);
+if (lien) {
+  depOuvre.fait = true;
+  const s = clamp(+lien[1] * 1000, 0, L);
+  voir(s);
+  history.replaceState(null, '', location.pathname);
+} else depOuvre();
 
 // ---------- qualité d'image : paliers [pixels par point, lissage, ombrage de contact, ombres] ; en automatique, monte et descend selon la cadence mesurée ----------
 const QN = [

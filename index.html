@@ -143,7 +143,8 @@ h1 {
   display: flex;
   gap: 8px;
 }
-.tools button {
+.tools button,
+.tools a {
   background: var(--pan);
 }
 .tools button[aria-pressed='true'] {
@@ -620,7 +621,8 @@ td:last-child {
     display: grid;
     gap: 4px;
   }
-  .tools button {
+  .tools button,
+  .tools a {
     border: 0;
     background: none;
     text-align: left;
@@ -758,10 +760,29 @@ td:last-child {
   margin: 0;
   font-size: 18px;
 }
+
+.tools a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+a {
+  color: var(--acc);
+}
+#dep p.lien {
+  margin-top: 14px;
+}
 </style></head><body>
 <canvas id="gl" aria-label="Vue 3D du trajet"></canvas>
 <header><div><h1>L’impact du TGV Montréal–Ottawa</h1><p id="where"></p></div>
-<div class="tools"><button id="bdep">Accueil</button><button id="bres" aria-pressed="false">Impact en chiffres</button><button id="bset" aria-pressed="false">Réglages</button></div><button id="bmen" class="tac" aria-expanded="false">Menu</button></header>
+<div class="tools"><button id="bdep">Accueil</button><button id="bres" aria-pressed="false">Impact en chiffres</button><a class="bt" href="etude/">Carte et étude</a><button id="bset" aria-pressed="false">Réglages</button></div><button id="bmen" class="tac" aria-expanded="false">Menu</button></header>
 <div id="mmb"><canvas id="mm" role="img" aria-label="Minimap : position du train sur le tracé. Touchez pour vous y rendre."></canvas><div><button id="mzm" aria-label="Élargir la minimap">−</button><button id="mzp" aria-label="Rapprocher la minimap">+</button><button id="mmt" aria-controls="mm" aria-expanded="true"></button></div></div>
 <div id="bars"></div><button id="xcin">Quitter</button>
 <section id="dock" aria-label="Conduite"><button id="play"></button><div id="cR"><b><span id="cV">0</span> <small>km/h</small></b><span id="cS"></span></div>
@@ -780,7 +801,7 @@ td:last-child {
 <h3 class="agr">Terres agricoles</h3><p id="agt" class="agr"></p><details class="agr"><summary id="ags"></summary><div id="agl"></div></details>
 <details style="margin-top:14px"><summary>Méthode, limites et sources</summary>
 <p>Ce tracé est une hypothèse d’étude indépendante, pas un document d’Alto. Les emplacements et dimensions des ouvrages sont des hypothèses de travail.</p>
-<p>Le tracé et les plafonds de vitesse viennent de l’étude « TGV Alto – profil de vitesse ». Le profil en long limite déblais et remblais sur le terrain réel, avec 25 ‰ au plus, sauf près du tunnel (35 ‰). Le train suit un modèle TGV M : 510 t en charge, 7,4 MW, 320 km/h au plus.</p>
+<p>Le tracé et les plafonds de vitesse viennent de <a href="etude/">l’étude du tracé</a>. Le profil en long limite déblais et remblais sur le terrain réel, avec 25 ‰ au plus, sauf près du tunnel (35 ‰). Le train suit un modèle TGV M : 510 t en charge, 7,4 MW, 320 km/h au plus.</p>
 <p>La voie passe au-dessus des autoroutes et des artères ; les petites routes passent par-dessus la voie. Restent deux passages à niveau sur la voie VIA existante à Ottawa et un croisement près de l’A-15, au km 14,8.</p>
 <p>Ce tracé ne permet de rien conclure sur un terrain ou une propriété en particulier : les limites de lots ne sont pas prises en compte.</p>
 <p>Routes : Réseau routier national de Statistique Canada (Québec 9.0, 2018 ; Ontario 18.0, 2025), Licence du gouvernement ouvert – Canada. Sol, arbres et hauteurs : LiDAR MNEHR de Ressources naturelles Canada, complété au loin par Terrain Tiles (AWS). Bâtiments : Canadian Building Footprints de Microsoft (ODbL). Couleurs du sol : images Copernicus Sentinel-2 modifiées, 2025. Occupation du sol : ESA WorldCover 2021.</p>
@@ -788,8 +809,9 @@ td:last-child {
 <div id="dep" role="dialog" aria-modal="true" aria-labelledby="dtt" hidden><div><h2 id="dtt">L’impact du TGV<br>Montréal–Ottawa</h2><p>Ce que 184 km de ligne changeraient pour les villes, les routes et les terres agricoles.</p>
 <button id="vgo" class="go">Visiter la ligne<span id="vgn"></span></button>
 <h3>Ou faire le trajet en train</h3><div id="dtr"><button data-g="0" data-d="1">Montréal → Ottawa</button><button data-g="2" data-d="-1">Ottawa → Montréal</button><button data-g="1" data-d="1">Laval → Ottawa</button><button data-g="1" data-d="-1">Laval → Montréal</button></div>
+<p class="lien"><a href="etude/">Voir la carte et l’étude du tracé</a></p>
 <button id="dx" hidden>Reprendre</button><small id="dtx" aria-live="polite">Étude indépendante, sans lien avec Alto ni VIA Rail.</small></div></div>
 <noscript>Ce simulateur a besoin de JavaScript.</noscript><div id="load"><b>L’impact du TGV Montréal–Ottawa</b><span id="lm">Chargement du relief…</span><i><span id="lb"></span></i><small>Étude hypothétique et indépendante, sans lien avec Alto ni VIA Rail.</small></div>
 <script src="lib/three.min.js"></script>
-<script src="ride.js?v=34ffc591"></script>
+<script src="ride.js?v=c9d5606c"></script>
 </body></html>
