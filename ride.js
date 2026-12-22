@@ -5055,8 +5055,10 @@ function frame(dt, all) {
   const wt = [];
   for (let c = c0; c <= c1; c++) if (!chunks.has(c) && ready(c) === true) wt.push(c);
   wt.sort((a, b) => Math.abs(a * CL - gs) - Math.abs(b * CL - gs));
+  const tb = performance.now();
   for (const c of wt) {
-    if (!bud--) break;
+    // au plus un bloc long par image : sinon le mouvement saccade sur téléphone
+    if (!bud-- || (!all && performance.now() - tb > 6)) break;
     const _t = performance.now(),
       g = build(c);
     window.__bt = Math.max(window.__bt || 0, performance.now() - _t);
@@ -5845,13 +5847,23 @@ const qSet = v => {
         `Image calculée : ${rn.domElement.width} × ${rn.domElement.height} pixels${qF ? `, ${fr(1000 / qF)} images/s` : ''}`;
   }, 500);
 }
+// au repos (train arrêté, hors visite, aucun geste depuis 1,5 s), 10 images/s suffisent : l'appareil chauffe moins et la batterie dure plus
+let geste = 0,
+  repos = false,
+  nImg = 0;
+for (const n of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'click', 'input', 'change', 'resize'])
+  addEventListener(n, () => (geste = performance.now()), { capture: true, passive: true });
 const loop = t => {
+  window.__noloop || requestAnimationFrame(loop);
+  const avant = repos;
+  repos = !play && vI < 0 && t - geste > 1500;
+  if (repos && t - last < 95) return;
   const raw = t - last,
     dt = Math.min(raw / 1000 || 0, 0.1);
   last = t;
-  qTic(raw, t);
+  if (!repos && !avant) qTic(raw, t); // les images espacées du repos ne disent rien de la cadence
+  nImg++;
   frame(dt);
-  window.__noloop || requestAnimationFrame(loop);
 };
 window.__noloop || requestAnimationFrame(loop);
 // commandes pour les tests et les images (atelier.py)
@@ -5873,6 +5885,7 @@ window.__ride = {
   VIS,
   qTic,
   qE: () => [qN, qK, qC, q30],
+  nImg: () => nImg,
   qSet,
   d: () => ({ nc: window.__nc, bt: window.__bt }),
   depart,
