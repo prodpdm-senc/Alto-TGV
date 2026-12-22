@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>L’impact du TGV Montréal–Ottawa</title>
+<meta name="description" content="Visite 3D de ce que 184 km de TGV changeraient entre Montréal et Ottawa : tunnel, gare, routes et terres agricoles, sur un tracé hypothétique.">
+<link rel="canonical" href="https://prodpdm-senc.github.io/Alto-TGV/">
+<meta property="og:type" content="website"><meta property="og:locale" content="fr_CA"><meta property="og:url" content="https://prodpdm-senc.github.io/Alto-TGV/">
+<meta property="og:title" content="L’impact du TGV Montréal–Ottawa"><meta property="og:description" content="Visite 3D de ce que 184 km de TGV changeraient entre Montréal et Ottawa : tunnel, gare, routes et terres agricoles, sur un tracé hypothétique.">
+<meta property="og:image" content="https://prodpdm-senc.github.io/Alto-TGV/apercu.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#12262c"><link rel="icon" href="icone.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+@font-face {
+  font-family: Overpass;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(lib/overpass-latin-ext.woff2) format('woff2');
+  unicode-range: U+0100-02FF, U+1E00-1EFF, U+2C60-2C7F;
+}
+@font-face {
+  font-family: Overpass;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(lib/overpass-latin.woff2) format('woff2');
+}
+#load small {
+  max-width: 34em;
+  font-size: 15px;
+  color: var(--mute);
+}
+noscript {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  background: #12262c;
+  z-index: 9;
+}
+
+:root {
+  color-scheme: dark;
+  --ink: #f6f4ee;
+  --mute: #b9c2c4;
+  --pan: #12262ce8;
+  --line: #ffffff2b;
+  --acc: #ffd23f;
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+html,
+body {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: #12262c;
+  color: var(--ink);
+  font:
+    16px/1.45 Overpass,
+    'Segoe UI',
+    sans-serif;
+  overflow: hidden;
+}
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+}
+button,
+select {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  background: #ffffff14;
+  border-radius: 8px;
+  padding: 6px 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:hover {
+  background: #ffffff2b;
+}
+button[aria-pressed='true'] {
+  background: var(--acc);
+  color: #1a1a12;
+  border-color: var(--acc);
+  font-weight: 600;
+}
+:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+#gl {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+
+.tac {
+  display: none;
+}
+header {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  padding: 14px 18px 30px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  background: linear-gradient(#0b1a1f80, #0b1a1f00);
+  pointer-events: none;
+}
+header > * {
+  pointer-events: auto;
+}
+h1 {
+  font-size: clamp(20px, 2.4vw, 28px);
+  line-height: 1.05;
+  font-weight: 800;
+  margin: 4px 0 0;
+}
+#where {
+  margin: 5px 0 0;
+  font-size: 15px;
+  text-shadow: 0 1px 4px #000a;
+}
+.tools {
+  flex: none;
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+.tools button {
+  background: var(--pan);
+}
+.tools button[aria-pressed='true'] {
+  background: var(--acc);
+}
+#mmb {
+  position: fixed;
+  left: 18px;
+  top: 86px;
+  width: 212px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--pan);
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 18px #0007;
+}
+#mm {
+  display: block;
+  width: 100%;
+  height: 190px;
+  cursor: pointer;
+}
+#mmb.full {
+  width: min(420px, calc(100vw - 36px));
+}
+#mmb.full #mm {
+  height: 104px;
+}
+#mmb div {
+  display: flex;
+}
+#mmb button {
+  flex: 1;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  font-size: 22px;
+  line-height: 1;
+  background: none;
+  padding: 6px 4px;
+}
+#mmb button + button {
+  border-left: 1px solid var(--line);
+}
+#mmb button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+#mmb #mmt {
+  font-size: 15px;
+}
+#mmb.min {
+  width: auto !important;
+}
+#mmb.min #mm,
+#mmb.min #mzm,
+#mmb.min #mzp {
+  display: none;
+}
+#mmb.min #mmt {
+  border: 0;
+  padding: 6px 16px;
+}
+@media (max-height: 620px) {
+  #mmb {
+    width: 150px;
+  }
+  #mm {
+    height: 110px;
+  }
+}
+#dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--pan);
+  display: flex;
+  align-items: center;
+  gap: 0 12px;
+  padding: 8px calc(18px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom))
+    calc(18px + env(safe-area-inset-left));
+}
+#play {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+#cR {
+  flex: none;
+  min-width: 108px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#cR b {
+  display: block;
+  font-size: 22px;
+  font-weight: 800;
+}
+#cR small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--mute);
+}
+#cS {
+  font-size: 13px;
+  color: var(--mute);
+}
+#strip {
+  flex: 1;
+  height: 40px;
+  touch-action: none;
+  cursor: ew-resize;
+}
+#strip canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#dock select {
+  width: auto;
+  flex: none;
+  padding: 6px 8px;
+}
+#vis {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  width: min(600px, calc(100vw - 20px));
+  background: #12262cf5;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 18px;
+  box-shadow: 0 6px 30px #0008;
+}
+#vis[hidden] {
+  display: none;
+}
+#vis small {
+  color: var(--mute);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+#vis h2 {
+  font-size: 22px;
+  line-height: 1.15;
+  margin: 2px 0 5px;
+  font-weight: 800;
+}
+#vis p {
+  margin: 0 0 12px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+#vis div {
+  display: flex;
+  gap: 8px;
+}
+#vfin {
+  margin-right: auto;
+}
+.go {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: #1a1a12;
+  font-weight: 600;
+}
+.go:hover {
+  background: #ffe07a;
+}
+.vis #dock {
+  display: none;
+}
+#xcin {
+  display: none;
+}
+.cine header,
+.cine #dock,
+.cine aside,
+.cine #mmb {
+  display: none;
+}
+#bars {
+  display: none;
+}
+.cine #bars {
+  display: block;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  box-shadow:
+    inset 0 7.5vh #000,
+    inset 0 -7.5vh #000;
+}
+.cine #xcin {
+  display: block;
+  position: fixed;
+  right: 14px;
+  top: calc(7.5vh + 10px);
+  background: #0b181c99;
+}
+aside {
+  position: fixed;
+  right: 18px;
+  top: 74px;
+  width: min(390px, calc(100vw - 24px));
+  max-height: calc(100% - 160px);
+  overflow: auto;
+  background: #12262cf5;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px 18px;
+}
+aside[hidden] {
+  display: none;
+}
+aside h2 {
+  font-size: 20px;
+  margin: 0 0 10px;
+  line-height: 1.15;
+}
+aside h3 {
+  font-size: 17px;
+  margin: 18px 0 4px;
+}
+aside h4 {
+  font-size: 15px;
+  margin: 10px 0 4px;
+}
+aside p {
+  margin: 0 0 9px;
+  font-size: 15px;
+}
+summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 15px;
+}
+summary::before {
+  content: '+';
+  width: 20px;
+  font-size: 20px;
+}
+details[open] > summary::before {
+  content: '–';
+}
+label {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+select {
+  background: #1f373e;
+}
+aside select {
+  width: 100%;
+}
+input[type='range'] {
+  width: 100%;
+  height: 30px;
+  accent-color: var(--acc);
+}
+.ck {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+}
+.ck input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--acc);
+}
+.big {
+  font-size: 44px;
+  font-weight: 800;
+  line-height: 1;
+  margin: 0;
+}
+.big small {
+  font-size: 18px;
+  font-weight: 600;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  margin-top: 10px;
+}
+td {
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+td:last-child {
+  text-align: right;
+  font-weight: 600;
+  white-space: nowrap;
+  padding-left: 10px;
+}
+#agl button {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  margin: 0 0 6px;
+  align-items: baseline;
+}
+#agl b {
+  flex: none;
+  min-width: 74px;
+}
+#load {
+  position: fixed;
+  inset: 0;
+  background: #12262c;
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+}
+#load b {
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+#load i {
+  display: block;
+  height: 6px;
+  background: #ffffff22;
+  border-radius: 3px;
+  overflow: hidden;
+}
+#load i span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--acc);
+}
+#dep {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: #0b181c99;
+  overflow: auto;
+}
+#dep[hidden] {
+  display: none;
+}
+#dep > div {
+  width: min(460px, 100%);
+  background: #12262c;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 24px 22px 20px;
+  box-shadow: 0 10px 40px #0009;
+}
+#dep h2 {
+  font-size: 28px;
+  line-height: 1.1;
+  margin: 0 0 8px;
+  font-weight: 800;
+}
+#dep p {
+  margin: 0;
+  font-size: 16px;
+}
+#dep h3 {
+  font-size: 16px;
+  margin: 22px 0 8px;
+}
+#dep small {
+  display: block;
+  margin-top: 16px;
+  color: var(--mute);
+  font-size: 14px;
+}
+#vgo {
+  display: block;
+  width: 100%;
+  min-height: 60px;
+  margin-top: 18px;
+  font-size: 19px;
+}
+#vgo span {
+  display: block;
+  font-size: 14px;
+  font-weight: 400;
+}
+#dtr {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+#dtr button {
+  min-height: 52px;
+  white-space: normal;
+  line-height: 1.2;
+}
+#dx {
+  margin-top: 12px;
+  width: 100%;
+}
+#dep[aria-busy='true'] button {
+  opacity: 0.45;
+  pointer-events: none;
+}
+/* téléphone et iPad. Même condition que TAC dans moteur/14-etat.js */
+@media (max-width: 760px), (pointer: coarse) {
+  .tac {
+    display: block;
+  }
+  header {
+    padding: calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 26px
+      calc(10px + env(safe-area-inset-left));
+    z-index: 3;
+  }
+  h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  header > div:first-child {
+    flex: 1;
+    margin-left: 86px;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+  body:has(#mmb:not(.min)) header > div:first-child {
+    margin-left: 162px;
+  }
+  #where {
+    margin: 0;
+    line-height: 1.25;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  #bmen {
+    flex: none;
+    background: var(--pan);
+  }
+  .tools {
+    display: none;
+    position: absolute;
+    right: calc(10px + env(safe-area-inset-right));
+    top: calc(60px + env(safe-area-inset-top));
+    width: 190px;
+    padding: 6px;
+    background: #12262cf5;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .open .tools {
+    display: grid;
+    gap: 4px;
+  }
+  .tools button {
+    border: 0;
+    background: none;
+    text-align: left;
+  }
+  #mmb {
+    left: calc(10px + env(safe-area-inset-left));
+    top: calc(8px + env(safe-area-inset-top));
+    width: 150px;
+    z-index: 3;
+  }
+  #mm {
+    height: 130px;
+  }
+  #mmb.full {
+    width: min(420px, calc(100vw - 110px));
+  }
+  #mmb.full #mm {
+    height: 96px;
+  }
+  aside {
+    z-index: 4;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    max-height: none;
+    width: min(390px, 100%);
+    border-width: 0 0 0 1px;
+    border-radius: 0;
+    padding: calc(14px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+      calc(16px + env(safe-area-inset-bottom)) 16px;
+  }
+  .fer {
+    float: right;
+    position: sticky;
+    top: 0;
+    background: #1f373e;
+  }
+  aside h2 {
+    min-height: 38px;
+    padding-top: 8px;
+  }
+  aside h2 + * {
+    clear: both;
+  }
+}
+@media (max-width: 660px) {
+  #dock {
+    flex-wrap: wrap;
+    gap: 0 10px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  #cR {
+    flex: 1;
+    min-width: 0;
+  }
+  #ccm {
+    max-width: 128px;
+  }
+  #strip {
+    order: 6;
+    flex: 1 0 100%;
+    margin-top: 4px;
+  }
+}
+@media (max-width: 600px) {
+  aside {
+    top: auto;
+    left: 0;
+    width: 100%;
+    max-height: 66%;
+    border-width: 1px 0 0;
+    border-radius: 14px 14px 0 0;
+    padding-top: 14px;
+  }
+  #vis {
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    padding: 12px 14px;
+  }
+  #vis h2 {
+    font-size: 20px;
+  }
+}
+@media (max-height: 480px) {
+  #vis {
+    width: min(400px, 46vw);
+    left: calc(10px + env(safe-area-inset-left));
+    transform: none;
+    bottom: 10px;
+    padding: 10px 14px;
+  }
+  #vis h2 {
+    font-size: 18px;
+  }
+  #vis p {
+    font-size: 15px;
+    margin-bottom: 8px;
+  }
+  #dep > div {
+    width: min(700px, 100%);
+    padding: 16px 18px;
+  }
+  #dtr {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  #dep h2 {
+    font-size: 22px;
+  }
+  #dep h3 {
+    margin-top: 12px;
+  }
+  #vgo {
+    margin-top: 10px;
+    min-height: 52px;
+  }
+  #dep small {
+    margin-top: 10px;
+  }
+}
+
+#panne {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  background: #12262c;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+}
+#panne p {
+  max-width: 30em;
+  margin: 0;
+  font-size: 18px;
+}
+</style></head><body>
+<canvas id="gl" aria-label="Vue 3D du trajet"></canvas>
+<header><div><h1>L’impact du TGV Montréal–Ottawa</h1><p id="where"></p></div>
+<div class="tools"><button id="bdep">Accueil</button><button id="bres" aria-pressed="false">Impact en chiffres</button><button id="bset" aria-pressed="false">Réglages</button></div><button id="bmen" class="tac" aria-expanded="false">Menu</button></header>
+<div id="mmb"><canvas id="mm" role="img" aria-label="Minimap : position du train sur le tracé. Touchez pour vous y rendre."></canvas><div><button id="mzm" aria-label="Élargir la minimap">−</button><button id="mzp" aria-label="Rapprocher la minimap">+</button><button id="mmt" aria-controls="mm" aria-expanded="true"></button></div></div>
+<div id="bars"></div><button id="xcin">Quitter</button>
+<section id="dock" aria-label="Conduite"><button id="play"></button><div id="cR"><b><span id="cV">0</span> <small>km/h</small></b><span id="cS"></span></div>
+<div id="strip" role="slider" tabindex="0" aria-label="Position sur le tracé" aria-valuemin="0" aria-valuemax="184"><canvas id="sc"></canvas></div>
+<select id="crt" aria-label="Accélération du temps"></select><select id="ccm" aria-label="Vue"></select></section>
+<section id="vis" aria-label="Visite de l’impact" aria-live="polite" hidden><small id="vn"></small><h2 id="vt"></h2><p id="vx"></p><div><button id="vfin">Quitter la visite</button><button id="vav">Précédent</button><button id="vsu" class="go">Suivant</button></div></section>
+
+<aside id="pset" hidden><button class="tac fer">Fermer</button><h2>Réglages</h2>
+<label>Saison<select id="sea"><option value="0">Été</option><option value="1" selected>Automne</option><option value="2">Hiver</option></select></label>
+<label><span>Heure : <b id="hro"></b></span><input id="hr" type="range" min="5" max="23" step="0.25" value="16.75"></label>
+<label>Ciel<select id="met"><option value="0">Beau temps</option><option value="1">Nuageux</option><option value="2">Brume basse</option><option value="3">Pluie (neige en hiver)</option></select></label>
+<label>Service<select id="svc"><option value="1">Omnibus, arrêt de 5 min à Laval</option><option value="0">Express, sans arrêt</option></select></label>
+<label>Qualité de l’image<select id="qlt"><option value="a">Automatique</option><option value="h">Élevée</option><option value="b">Légère, pour appareils modestes</option></select><small id="qin" style="color:var(--mute)"></small></label>
+<div class="ck"><input type="checkbox" id="snd"><label for="snd" style="margin:0">Son de roulement</label></div></aside>
+<aside id="pres" hidden><button class="tac fer">Fermer</button><h2>L’impact en chiffres</h2><p class="big" id="rT"></p><p id="rC"></p><table id="rtab"></table>
+<h3 class="agr">Terres agricoles</h3><p id="agt" class="agr"></p><details class="agr"><summary id="ags"></summary><div id="agl"></div></details>
+<details style="margin-top:14px"><summary>Méthode, limites et sources</summary>
+<p>Ce tracé est une hypothèse d’étude indépendante, pas un document d’Alto. Les emplacements et dimensions des ouvrages sont des hypothèses de travail.</p>
+<p>Le tracé et les plafonds de vitesse viennent de l’étude « TGV Alto – profil de vitesse ». Le profil en long limite déblais et remblais sur le terrain réel, avec 25 ‰ au plus, sauf près du tunnel (35 ‰). Le train suit un modèle TGV M : 510 t en charge, 7,4 MW, 320 km/h au plus.</p>
+<p>La voie passe au-dessus des autoroutes et des artères ; les petites routes passent par-dessus la voie. Restent deux passages à niveau sur la voie VIA existante à Ottawa et un croisement près de l’A-15, au km 14,8.</p>
+<p>Ce tracé ne permet de rien conclure sur un terrain ou une propriété en particulier : les limites de lots ne sont pas prises en compte.</p>
+<p>Routes : Réseau routier national de Statistique Canada (Québec 9.0, 2018 ; Ontario 18.0, 2025), Licence du gouvernement ouvert – Canada. Sol, arbres et hauteurs : LiDAR MNEHR de Ressources naturelles Canada, complété au loin par Terrain Tiles (AWS). Bâtiments : Canadian Building Footprints de Microsoft (ODbL). Couleurs du sol : images Copernicus Sentinel-2 modifiées, 2025. Occupation du sol : ESA WorldCover 2021.</p>
+<p>Façades, gares, arbres et équipements sont des interprétations. La rame reprend les proportions du TGV M, avec une livrée originale qui n’est pas celle d’Alto.</p></details></aside>
+<div id="dep" role="dialog" aria-modal="true" aria-labelledby="dtt" hidden><div><h2 id="dtt">L’impact du TGV<br>Montréal–Ottawa</h2><p>Ce que 184 km de ligne changeraient pour les villes, les routes et les terres agricoles.</p>
+<button id="vgo" class="go">Visiter la ligne<span id="vgn"></span></button>
+<h3>Ou faire le trajet en train</h3><div id="dtr"><button data-g="0" data-d="1">Montréal → Ottawa</button><button data-g="2" data-d="-1">Ottawa → Montréal</button><button data-g="1" data-d="1">Laval → Ottawa</button><button data-g="1" data-d="-1">Laval → Montréal</button></div>
+<button id="dx" hidden>Reprendre</button><small id="dtx" aria-live="polite">Étude indépendante, sans lien avec Alto ni VIA Rail.</small></div></div>
+<noscript>Ce simulateur a besoin de JavaScript.</noscript><div id="load"><b>L’impact du TGV Montréal–Ottawa</b><span id="lm">Chargement du relief…</span><i><span id="lb"></span></i><small>Étude hypothétique et indépendante, sans lien avec Alto ni VIA Rail.</small></div>
+<script src="lib/three.min.js"></script>
+<script src="ride.js?v=34ffc591"></script>
+</body></html>

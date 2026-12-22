@@ -1,0 +1,42 @@
+# L’impact du TGV Montréal–Ottawa
+
+Visite 3D de ce que 184 km de TGV changeraient entre Montréal et Ottawa : tunnel, gare, routes et terres agricoles, sur un tracé hypothétique.
+
+**Essayer : https://prodpdm-senc.github.io/Alto-TGV/**
+
+Étude hypothétique et indépendante, sans lien avec Alto ni VIA Rail. Le tracé n'est pas un tracé officiel.
+
+## Utilisation
+
+À l'ouverture, choisir la visite guidée (8 arrêts) ou un trajet en train : Montréal, Laval ou Ottawa, dans un sens ou dans l'autre. « Accueil » y ramène.
+
+« Impact en chiffres » résume le temps de parcours, les ouvrages et les terres agricoles. Vues : poursuite, drone et cinéma. Les réglages changent la saison, l'heure, le ciel, le service et la qualité d'image.
+
+## Lancer sur son ordinateur
+
+Le navigateur refuse de lire les données si on ouvre `index.html` directement. Dans ce dossier :
+
+    python3 -m http.server 8000
+
+Puis ouvrir http://localhost:8000.
+
+## Contenu
+
+Site statique, sans compilation ni serveur.
+
+- `index.html`, `ride.js` : page et moteur 3D
+- `route.json`, `infra.json`, `roads.json` : tracé, ouvrages et routes
+- `agri.json` : passages agricoles et chemins de desserte
+- `land.png`, `elev.png`, `pk/` : occupation du sol, relief, bâtiments et images satellite
+- `lib/` : three.js et police Overpass
+
+## Sources et licences
+
+- Relief et hauteurs : LiDAR MNEHR, Ressources naturelles Canada ; Terrain Tiles (AWS) au loin
+- Routes : Réseau routier national, Statistique Canada (Licence du gouvernement ouvert – Canada)
+- Bâtiments : Canadian Building Footprints, Microsoft (ODbL)
+- Couleurs du sol : contient des données Copernicus Sentinel modifiées, 2025
+- Occupation du sol : © projet ESA WorldCover 2021, contient des données Copernicus Sentinel modifiées (CC BY 4.0)
+- three.js r160 (MIT) ; police Overpass (SIL Open Font License 1.1)
+
+La gare, les ouvrages, les façades et les équipements sont des interprétations.
