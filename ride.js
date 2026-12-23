@@ -27,7 +27,7 @@ function panne(t) {
   if (!$('panne')) document.body.append(d);
 }
 // données : numéro de version (cache du navigateur) et deux nouvelles tentatives si le réseau flanche
-const VDON = 'ced06f43';
+const VDON = 'b4c8bc24';
 async function charge(u, n = 2) {
   try {
     const r = await fetch(u + '?v=' + VDON);
@@ -1192,6 +1192,7 @@ function present(o) {
     cam.layers.set(1);
     rn.render(sc, cam);
     cam.layers.set(0);
+    if (CAB) CAB.devant();
     rn.autoClear = a;
   }
   rn.shadowMap.autoUpdate = sh;
@@ -3432,6 +3433,7 @@ function build(ci) {
       put(q, P + (dr > 0 ? -0.6 : 0.6), 0, at(P).z);
       put(b, P + (dr > 0 ? -0.4 : 0.4), 0, at(P).z + 8.9);
     }
+  if (CAB) CAB.voie(add, s0, s1, org, g);
   // panneaux ETCS et points kilométriques
   for (let k = Math.ceil(s0 / 1000); k * 1000 < s1; k++) {
     const s = k * 1000 + 13;
@@ -3441,7 +3443,10 @@ function build(ci) {
       const a = put(new T3.Object3D(), s, sd * (isVia(s) ? 6.05 : 6.4), z - 0.8),
         p = add(box(0.09, 2.3, 0.09, 0, 1.15, 0), m.mast);
       p.position.copy({ x: a.x - org.x, y: z - 0.8 - org.z, z: -(a.y - org.y) });
-      if (k % 2) {
+      if (CAB && k % 2) {
+        g.remove(p); // les repères TVM les remplacent
+        p.geometry.dispose();
+      } else if (k % 2) {
         const q = new T3.Mesh(gEt, m.etcs);
         q.position.set(a.x - org.x, z + 1.6 - org.z, -(a.y - org.y));
         q.rotation.y = -Math.atan2(a.hx, a.hy) + (sd > 0 ? 0 : Math.PI);
@@ -5064,6 +5069,7 @@ let S = sim(op),
   zoom = 1,
   hour = REG.depart.heure,
   wall = 0;
+let CAB = null; // jeu de conduite (cabine/), absent du site public
 let vI = -1,
   vP = 0;
 const calme = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -5476,7 +5482,7 @@ function resize() {
   rn.setSize(w, h, false);
   mkRT();
   cam.aspect = w / h;
-  const dk = mode === 'cine' ? 0 : ($('vis').hidden ? $('dock') : $('vis')).offsetHeight;
+  const dk = CAB ? CAB.bas() : mode === 'cine' ? 0 : ($('vis').hidden ? $('dock') : $('vis')).offsetHeight;
   cam.setViewOffset(w, h, 0, dk * 0.45, w, h);
   cam.updateProjectionMatrix();
 }
@@ -5491,7 +5497,7 @@ function labels(O, lk, dt) {
       Z = -(p.y - O.y),
       d = Math.hypot(X, Y, Z);
     q.position.set(X, Y, Z);
-    q.visible = mode !== 'cine' && !q.userData.hid && d > 350 && d < 9500;
+    q.visible = mode !== 'cine' && mode !== 'cab' && !q.userData.hid && d > 350 && d < 9500;
     if (q.visible) {
       const k = q.userData.k * lk * clamp(1.2 - d / 14000, 0.62, 1.1);
       q.scale.set(k * q.userData.r, k, 1);
@@ -5640,14 +5646,15 @@ function frame(dt, all) {
     isVia = vVia,
     gA = vG; // ici, s et cs sont des distances parcourues ; cur.s est l'abscisse
   wall += play ? dt * Math.min(rate, 5) : vI >= 0 && !calme ? dt * 0.8 : 0;
-  if (play) {
+  if (CAB) CAB.pas(dt);
+  else if (play) {
     T = Math.min(T + dt * rate, S.T);
     if (T >= S.T) {
       play = false;
       mark();
     }
   }
-  cur = pos();
+  cur = CAB ? CAB.pos() : pos();
   const s = cur.p,
     v = cur.v,
     tun = inTun(PS(s - 6));
@@ -5665,7 +5672,10 @@ function frame(dt, all) {
     up = null,
     dof = null,
     aer = 0;
-  if (md === 'cine') {
+  if (md === 'cab') {
+    ({ x: cx, y: cy, z: cz, dx, dy, dz, fov } = CAB.oeil());
+    aer = 1;
+  } else if (md === 'cine') {
     const c = cine(s, v, tun);
     ({ x: cx, y: cy, z: cz } = c);
     dx = c.dx;
@@ -5753,11 +5763,12 @@ function frame(dt, all) {
   if (up) cam.up.set(up[0], 0, -up[1]);
   else cam.up.set(0, 1, 0);
   cam.lookAt(dx, dz, -dy);
+  if (md === 'cab') CAB.tourne(cam);
   if (Math.abs(cam.fov - fov) > 0.05) {
     cam.fov = fov;
     cam.updateProjectionMatrix();
   }
-  const under = tun && mode === 'cine';
+  const under = tun && (mode === 'cine' || (mode === 'cab' && !CAB.sortie(s)));
   sky.visible = !under;
   rn.setClearColor(0x020303);
   amb.intensity = under ? 0.5 : amb.userData.i;
@@ -5801,6 +5812,7 @@ function frame(dt, all) {
     const _t = performance.now(),
       g = build(c);
     window.__bt = Math.max(window.__bt || 0, performance.now() - _t);
+    if (CAB) CAB.decor(g);
     chunks.set(c, g);
     sc.add(g);
   }
@@ -5821,7 +5833,8 @@ function frame(dt, all) {
           Y = q.position.y + g.position.y,
           Z = q.position.z + g.position.z,
           d = Math.hypot(X, Y, Z);
-        q.visible = mode !== 'cine' && !q.userData.hid && d > 45 && d < (q.userData.big ? 3200 : 1700);
+        q.visible =
+          mode !== 'cine' && mode !== 'cab' && !q.userData.hid && d > 45 && d < (q.userData.big ? 3200 : 1700);
         if (q.visible) {
           const k = q.userData.k * lk * clamp(1.15 - d / 5000, 0.6, 1);
           q.scale.set(k * q.userData.r, k, 1);
@@ -5861,6 +5874,7 @@ function frame(dt, all) {
   }
   onc.visible = oncS < L - 1 && PS(oncS) > 17000 && Math.abs(oncS - cs) < 7000 && !under;
   if (onc.visible) placeTrain(onc, PS(oncS), -2.25 * DIR, -DIR, O);
+  if (CAB) CAB.apres(O, s);
   if (snow.visible) {
     const p = sng.attributes.position.array,
       ox = cx % 60,
