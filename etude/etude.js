@@ -53,10 +53,10 @@ const classe = v => Math.max(0, CLASSES.findIndex(c => v <= c[0]));
     D.emp
       .map(r => `<polygon points="${pts(r.map(p => px(...p)))}" fill="#6b5b95" fill-opacity=".2" stroke="#6b5b95" vector-effect="non-scaling-stroke"/>`)
       .join('') +
-    '</g>' +
+    '</g><g id="lig">' +
     trait(P, '#fff', 9) +
     D.secs.map(s => trait(entre(s.a, s.b), CLASSES[classe(s.v)][1], 5, s.t ? 'stroke-dasharray="8 5"' : '')).join('') +
-    '<g id="quais"></g>' +
+    '<g id="quais"></g></g>' +
     D.gares.map((g, i) => `<g class="pt" data-i="${i}"><circle r="7" fill="#fff" stroke="#12262c" stroke-width="3"/><text x="${g.dx}" y="${g.dy}" text-anchor="${g.an}">${g.court}</text></g>`).join('') +
     '<g id="ici"><circle r="11" fill="#ffd23f" stroke="#12262c" stroke-width="3"/></g>';
   let cx, cy, k, cw, ch, KMIN;
@@ -138,6 +138,8 @@ const classe = v => Math.max(0, CLASSES.findIndex(c => v <= c[0]));
   ['mtl', 'lav', 'ott'].forEach((v, i) => (VUES[v] = () => (([cx, cy] = G[i]), (k = Math.min(cw, ch * 1.6) / (900 / MPU)), vue())));
   document.querySelectorAll('[data-v]').forEach(b => (b.onclick = VUES[b.dataset.v]));
   $('emp').onchange = e => ($('cor').style.display = e.target.checked ? '' : 'none');
+  // sans le tracé, on voit le fond de carte et le corridor dessous ; les gares restent comme repères
+  $('tra').onchange = e => ($('lig').style.display = $('ici').style.display = e.target.checked ? '' : 'none');
   $('zi').onclick = () => zoom(1.7);
   $('zo').onclick = () => zoom(1 / 1.7);
   svg.addEventListener('wheel', e => (e.preventDefault(), zoom(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018)), e.offsetX, e.offsetY)), { passive: false });
@@ -171,7 +173,7 @@ const classe = v => Math.max(0, CLASSES.findIndex(c => v <= c[0]));
   };
   svg.onpointerup = svg.onpointercancel = e => {
     // toucher sans glisser : choisit le point de la ligne le plus proche
-    if (e.type === 'pointerup' && doigts.size === 1 && bouge < 8) {
+    if (e.type === 'pointerup' && doigts.size === 1 && bouge < 8 && $('tra').checked) {
       const r = svg.getBoundingClientRect(),
         x = cx + (e.clientX - r.left - cw / 2) / k,
         y = cy + (e.clientY - r.top - ch / 2) / k;
