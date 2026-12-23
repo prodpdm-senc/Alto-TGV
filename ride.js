@@ -270,7 +270,9 @@ function at(s, o = 0, h = 0) {
 // sens de marche : DIR=1 vers Ottawa, -1 vers Montréal. `s` reste l'abscisse depuis Montréal ; la marche et les caméras utilisent la distance parcourue p=PS(s).
 let DIR = 1;
 const PS = s => (DIR > 0 ? s : L - s);
-const inTun = s => s > 1002 && s < LAV - 20,
+// entrée du tunnel à Montréal : la voie passe sous la Place Bonaventure (façade au km 0,93), derrière une galerie de béton
+const TM = 906,
+  inTun = s => s > TM && s < LAV - 20,
   isVia = s => R.via[clamp(Math.round(s / DS), 0, N - 1)] === '1';
 const sm = u => {
     u = clamp(u, 0, 1);
@@ -1682,7 +1684,8 @@ m.bld.onBeforeCompile = q => {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-int t=int(vf.z+.5);if(t>0){vec2 sz=t==1?vec2(3.6,2.8):t==2?vec2(3.1,3.):t==3?vec2(1.7,3.6):vec2(6.5,5.5);vec2 c=vf.xy/sz,f=fract(c),id=floor(c);vec2 fw=max(fwidth(c),1e-4);vec2 lo_=t==1?vec2(.32,.34):t==2?vec2(.2,.28):t==3?vec2(.05,.2):vec2(.1,.62),hi_=t==1?vec2(.68,.78):t==2?vec2(.8,.82):t==3?vec2(.95,.97):vec2(.9,.84);
+int t=int(vf.z+.5);if(t==5){float fx=fwidth(vf.x),rb=smoothstep(.12,.3,abs(fract(vf.x/1.6)-.5));diffuseColor.rgb*=mix(mix(.70,1.,rb),.86,smoothstep(.3,1.,fx))*(.9+.16*ns(vf.xy*vec2(.12,.05)+3.));float et=fract((vf.y-6.)/9.);diffuseColor.rgb*=vf.y>5.&&et<.09?.62:1.;}
+else if(t>0){vec2 sz=t==1?vec2(3.6,2.8):t==2?vec2(3.1,3.):t==3?vec2(1.7,3.6):vec2(6.5,5.5);vec2 c=vf.xy/sz,f=fract(c),id=floor(c);vec2 fw=max(fwidth(c),1e-4);vec2 lo_=t==1?vec2(.32,.34):t==2?vec2(.2,.28):t==3?vec2(.05,.2):vec2(.1,.62),hi_=t==1?vec2(.68,.78):t==2?vec2(.8,.82):t==3?vec2(.95,.97):vec2(.9,.84);
 vec2 e=smoothstep(lo_-fw,lo_+fw,f)*(1.-smoothstep(hi_-fw,hi_+fw,f));float wn=e.x*e.y;vec2 ar=hi_-lo_;wn=mix(wn,ar.x*ar.y,smoothstep(.35,1.1,max(fw.x,fw.y)));float hh=h(id+vf.w*17.);gh=hh;if(t==1&&hh<.35)wn=0.;if(t==4&&hh<.45)wn=0.;if(vf.y<0.)wn=0.;
 diffuseColor.rgb*=.93+.12*ns(vf.xy*vec2(.5,.35)+vf.w*9.);if(t==2)diffuseColor.rgb*=mix(1.,.93,step(f.y,.1));
 vec3 glz=vec3(.045,.06,.075);gw=wn*(t==3?.95:t==4?.5:.75);diffuseColor.rgb=mix(diffuseColor.rgb,glz*.5,wn*.94);totalEmissiveRadiance+=mix(vec3(1.,.72,.38),vec3(.85,.92,1.),step(.8,h(id.yx+vf.w)))*wn*night*step(.60,h(id+vf.w*3.1))*(.10+.26*h(id.yx*1.7+vf.w));}
@@ -2013,8 +2016,8 @@ function build(ci) {
     );
   };
   // voie
-  const tI = s0 < LAV - 20 && s1 > 1002,
-    tA = Math.max(s0, 1002),
+  const tI = s0 < LAV - 20 && s1 > TM,
+    tA = Math.max(s0, TM),
     tB = Math.min(s1, LAV - 20);
   const rails = [];
   for (const oo of [-2.25, 2.25]) {
@@ -2170,7 +2173,7 @@ function build(ci) {
   // caténaire
   const ms = [];
   for (let s = Math.ceil(s0 / 50) * 50; s < s1; s += 50)
-    if (!(s > 1002 && s < LAV) && !(s > LS - 175 && s < LE + 190)) {
+    if (!(s > TM - 4 && s < LAV) && !(s > LS - 175 && s < LE + 190)) {
       let q = s;
       for (const [a, w] of NF.ov) if (Math.abs(q - a) < w + 3) q = q < a ? a - w - 3 : a + w + 3;
       ms.push(q);
@@ -2183,7 +2186,7 @@ function build(ci) {
   });
   const wr = [];
   for (let s = s0; s < s1; s += 12.5) {
-    if (s > 1002 && s < LAV) continue;
+    if (s > TM && s < LAV) continue;
     const e = Math.min(s + 12.5, s1),
       sag = q => 6.95 - 0.85 * Math.sin(Math.PI * ((q % 50) / 50));
     for (const oo of [-2.25, 2.25])
@@ -2679,6 +2682,37 @@ function build(ci) {
         ['#8fa3ad', '#a9b6ba', '#6f8089', '#b8b5ad'],
         ['#d9d8d3', '#c3c4c2', '#b2aea4', '#8f9698', '#d2c9b8'],
       ].map(a => a.map(lin));
+    // passage de la voie dans un mur, au centre-ville : [début, fin] sur le mur (0 à 1), bas et haut de l'ouverture
+    const trou = (a, c) => {
+        if (ci > 3) return;
+        const w = p => {
+            let k = 0,
+              e = 1e12;
+            for (let i = 30; i < 84; i++) {
+              const d = (R.x[i] - p[0]) ** 2 + (R.y[i] - p[1]) ** 2;
+              if (d < e) ((e = d), (k = i));
+            }
+            const ex = p[0] - R.x[k],
+              ey = p[1] - R.y[k];
+            return [k * DS + ex * hx[k] + ey * hy[k], ex * hy[k] - ey * hx[k]];
+          },
+          [sa, oa] = w(a),
+          [sc_, oc] = w(c);
+        if (oa * oc > 0 || Math.abs(oc - oa) < 1) return;
+        const t = oa / (oa - oc),
+          s = mix(sa, sc_, t),
+          r = 5.8 / Math.abs(oc - oa);
+        if (s < TM || s > 2050) return;
+        const z = at(s).z;
+        return [Math.max(0, t - r), Math.min(1, t + r), z - 1.4, z + 7];
+      },
+      dansPoly = (p, q) => {
+        let r = false;
+        for (let i = 0, j = q.length - 1; i < q.length; j = i++)
+          if (q[i][1] > p.y !== q[j][1] > p.y && p.x < ((q[j][0] - q[i][0]) * (p.y - q[i][1])) / (q[j][1] - q[i][1]) + q[i][0])
+            r = !r;
+        return r;
+      };
     bl.forEach((b, bi) => {
       const sd = ((((b[0] * 7 + b[1] * 13) % 997) + 997) % 997) / 997,
         g0 = b[2] / 10,
@@ -2799,9 +2833,10 @@ function build(ci) {
           A += a[0] * c[1] - c[0] * a[1];
         }
         A = Math.abs(A / 2);
-        const ty = h > 30 ? (sd < 0.55 ? 3 : 2) : A > 900 && h < 15 ? 4 : h > 7 || A > 300 ? 2 : 1,
-          P = MW[ty === 3 ? 1 : ty === 4 ? 2 : 0],
-          cW = P[((sd * 997) | 0) % P.length],
+        const bon = ci < 4 && h > 50 && dansPoly(at(1050), q), // Place Bonaventure : béton nervuré, presque sans fenêtres
+          ty = bon ? 5 : h > 30 ? (sd < 0.55 ? 3 : 2) : A > 900 && h < 15 ? 4 : h > 7 || A > 300 ? 2 : 1,
+          P = MW[ty === 3 ? 1 : ty === 4 || bon ? 2 : 0],
+          cW = bon ? [0.43, 0.39, 0.33] : P[((sd * 997) | 0) % P.length],
           lr = [rc >> 8, (rc >> 4) & 15, rc & 15].map(v => Math.pow((v + 0.5) / 16, 1.1) * 0.75),
           cR =
             season === 2 ? [0.72, 0.77, 0.84] : [mix(lr[0], 0.3, 0.25), mix(lr[1], 0.3, 0.25), mix(lr[2], 0.3, 0.25)],
@@ -2814,25 +2849,38 @@ function build(ci) {
             dy = c[1] - a[1],
             l = Math.hypot(dx, dy);
           if (l < 0.3) continue;
-          const k = F(
-            [
-              [...a, g0 - 2],
-              [...c, g0 - 2],
-              [...c, top + 0.6],
-              [...a, top + 0.6],
-            ],
-            [dy / l, -dx / l, 0],
-            cW,
-            [
-              [u, -2],
-              [u + l, -2],
-              [u + l, h + 0.6],
-              [u, h + 0.6],
-            ],
-            ty,
-            sd,
-          );
-          ix.push(k, k + 1, k + 2, k, k + 2, k + 3);
+          const pan = (t0, t1, z0, z1) => {
+              if (t1 - t0 < 0.001 || z1 - z0 < 0.1) return;
+              const A_ = [a[0] + dx * t0, a[1] + dy * t0],
+                C_ = [a[0] + dx * t1, a[1] + dy * t1],
+                k = F(
+                  [
+                    [...A_, z0],
+                    [...C_, z0],
+                    [...C_, z1],
+                    [...A_, z1],
+                  ],
+                  [dy / l, -dx / l, 0],
+                  cW,
+                  [
+                    [u + l * t0, z0 - g0],
+                    [u + l * t1, z0 - g0],
+                    [u + l * t1, z1 - g0],
+                    [u + l * t0, z1 - g0],
+                  ],
+                  ty,
+                  sd,
+                );
+              ix.push(k, k + 1, k + 2, k, k + 2, k + 3);
+            },
+            tr = trou(a, c);
+          if (tr) {
+            const [p0, p1, z0, z1] = tr;
+            pan(0, p0, g0 - 2, top + 0.6);
+            pan(p1, 1, g0 - 2, top + 0.6);
+            pan(p0, p1, g0 - 2, Math.min(z0, top + 0.6));
+            pan(p0, p1, Math.max(z1, g0 - 2), top + 0.6);
+          } else pan(0, 1, g0 - 2, top + 0.6);
           u += l;
         }
         const tri = T3.ShapeUtils.triangulateShape(
@@ -2910,7 +2958,7 @@ function build(ci) {
   {
     let a = s0;
     for (const [p, q] of [
-      [1002, LAV - 20],
+      [TM, LAV - 20],
       [LS - 175, LE + 190],
     ]) {
       if (s1 <= p || s0 >= q) continue;
@@ -3027,9 +3075,46 @@ function build(ci) {
       }),
       m.via,
     );
+  // Montréal : galerie de béton entre le portail et la Place Bonaventure, posée sur le viaduc
+  if (s0 < 1002 && s1 > TM) {
+    const A = Math.max(s0, TM),
+      B = Math.min(s1, 1002),
+      co = [
+        [-7.4, -1.6],
+        [-7.4, 9.2],
+        [7.4, 9.2],
+        [7.4, -1.6],
+      ];
+    add(sweep(co, A, B, 6, org, 0), m.via).castShadow = true;
+    const nv = Math.floor((B - A) / 6);
+    // nervures des parois et rive du toit
+    const nq = inst(box(0.5, 10.4, 0.9, 0, 5.2, 0), m.via, nv * 2, (i, d) => {
+      const s = A + 3 + (i >> 1) * 6;
+      put(d, s, i & 1 ? 7.6 : -7.6, at(s).z - 1.5);
+    });
+    if (nq) nq.castShadow = true;
+    for (const sd of [-1, 1])
+      add(
+        sweep(
+          [
+            [sd * 7.2, 9.2],
+            [sd * 7.2, 10],
+            [sd * 7.9, 10],
+            [sd * 7.9, 8.8],
+            [sd * 7.2, 8.8],
+          ],
+          A,
+          B,
+          6,
+          org,
+          0,
+        ),
+        m.conD,
+      );
+  }
   // portails du tunnel
   for (const [P, dr] of [
-    [1002, -1],
+    [TM, -1],
     [LAV - 20, 1],
   ])
     if (P >= s0 && P < s1) {
@@ -3066,7 +3151,7 @@ function build(ci) {
   // panneaux ETCS et points kilométriques
   for (let k = Math.ceil(s0 / 1000); k * 1000 < s1; k++) {
     const s = k * 1000 + 13;
-    if (s < 1100 || (s > 1002 && s < LAV) || (s > LS - 175 && s < LE + 190) || s >= s1) continue;
+    if (s < 1100 || (s > TM && s < LAV) || (s > LS - 175 && s < LE + 190) || s >= s1) continue;
     const z = at(s).z;
     for (const sd of [-1, 1]) {
       const a = put(new T3.Object3D(), s, sd * (isVia(s) ? 6.05 : 6.4), z - 0.8),
@@ -4434,11 +4519,11 @@ ovS.add(ovT);
 const prof = s => Math.max(gnd(s, 0) - at(s).z, 0),
   ovW = s => {
     let t = 0;
-    for (let k = -3; k <= 3; k++) t += prof(clamp(s + k * 50, 1002, LAV - 20));
+    for (let k = -3; k <= 3; k++) t += prof(clamp(s + k * 50, TM, LAV - 20));
     return 13 + (t / 7) * 0.95;
   }; // demi-largeur de la coupe : plus le tunnel est profond, plus elle est large
 {
-  const a0 = 1002,
+  const a0 = TM,
     a1 = LAV - 20,
     n = Math.round((a1 - a0) / 20),
     o = at(a0),
@@ -4494,7 +4579,8 @@ const prof = s => Math.max(gnd(s, 0) - at(s).z, 0),
       V(c, w, f, s, r - f, 0, -1, 0);
       V(c, -w, f, s, (l + r) / 2 - f, 1, 0, 1);
       V(c, w, f, s, (l + r) / 2 - f, 1, 0, 1);
-      if (i) {
+      // sous la Place Bonaventure, la voie est encore plus haute que la rue : pas de terre à montrer
+      if (i && gnd(s, 0) > c.z - 3) {
         const b = i * 6;
         for (const k of [0, 2, 4]) x.push(b + k, b + k + 1, b + k - 6, b + k + 1, b + k - 5, b + k - 6);
       }
@@ -4584,7 +4670,7 @@ function percee(s, O) {
   ovM.uniforms.k.value = ovA;
   ovT.position.set(o.x - O.x, o.z - O.z, -(o.y - O.y));
   for (let i = 0; i < NA; i++) {
-    const z = clamp(q + (i - (NA >> 1)) * 90, 1002, LAV - 20),
+    const z = clamp(q + (i - (NA >> 1)) * 90, TM, LAV - 20),
       c = at(z);
     A[i].set(c.x - O.x, gnd(z, 0) - O.z, -(c.y - O.y), ovW(z));
   }
@@ -5536,7 +5622,7 @@ function frame(dt, all) {
 }
 const ZN = [
     [0, 'Montréal, Bassin Peel'],
-    [1002, 'Tunnel sous Montréal'],
+    [TM, 'Tunnel sous Montréal'],
     [LAV, 'Laval, autoroutes 15, 440 et 13'],
     [27000, 'Boisbriand et Sainte-Thérèse'],
     [34000, 'Mirabel'],
@@ -5707,7 +5793,7 @@ function mini() {
       mg.setLineDash([]);
     },
     ic = clamp(Math.round(cur.s / DS), 0, N - 1),
-    t0 = Math.round(1002 / DS),
+    t0 = Math.round(TM / DS),
     t1 = Math.round(LAV / DS);
   mg.lineCap = 'round';
   ln(0, N - 1, 'rgba(8,20,24,.85)', full ? 5 : 7);
@@ -5903,7 +5989,7 @@ if (AG.st) {
 // ---------- visite guidée : arrêts dans sim/visite.js ----------
 const CHIFFRES = {
   finTunnel: fr(LAV / 1000, 1),
-  kmTunnel: fr((LAV - 1022) / 1000, 1),
+  kmTunnel: fr((LAV - 20 - TM) / 1000, 1),
   passages: AG.p.length,
   accesApres: AG.st && AG.st.ap[0],
   accesAvant: AG.st && AG.st.av[0],
@@ -6075,7 +6161,8 @@ let qN = -1,
   qB = 0,
   q30 = false,
   qP = null,
-  qF = 0;
+  qF = 0,
+  qR = -1; // palier à reprendre à la sortie du repos
 const qCfg = n => {
   const [p, ms, ao, om] = QT[n];
   return [Math.min(p, devicePixelRatio || 1, Math.max(1, Math.sqrt(6.2e6 / (innerWidth * innerHeight)))), ms, ao, om];
@@ -6130,7 +6217,7 @@ function qTic(raw, t) {
       }
     } else qP = null;
   } // trois baisses sans effet, cadence collée à 30 : c'est l'appareil qui la plafonne (économie d'énergie)
-  if (m > (q30 ? 40 : 25) || (!q30 && rate_ > 0.25)) {
+  if (m > (q30 ? 40 : 25) || (!q30 && rate_ > 0.25 && (qV === 'h' || qN > 3))) {
     qB = 0;
     const n = qPas(-1);
     if (n >= 0) {
@@ -6159,6 +6246,7 @@ const qSet = v => {
   qW = 9e4;
   q30 = false;
   QT = v === 'h' ? QH : QN;
+  qR = -1;
   niveau(v === 'h' ? 4 : v === 'b' ? 1 : (navigator.hardwareConcurrency || 8) <= 2 ? 1 : TAC.matches ? 3 : 4);
 };
 {
@@ -6190,6 +6278,13 @@ const loop = t => {
   window.__noloop || requestAnimationFrame(loop);
   const avant = repos;
   repos = !play && vI < 0 && t - geste > 1500;
+  // image arrêtée : belle définition tout de suite ; au premier geste, retour au palier que l'appareil tient
+  if (repos !== avant && qV !== 'b') {
+    if (repos) {
+      qR = qN;
+      if (qN < 4) niveau(4);
+    } else if (qR >= 0 && qR !== qN) niveau(qR);
+  }
   if (repos && t - last < 95) return;
   const raw = t - last,
     dt = Math.min(raw / 1000 || 0, 0.1);
