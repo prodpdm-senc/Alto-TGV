@@ -78,8 +78,9 @@ const REG = {
     ['heli', 'Drone'],
     ['cine', 'Cinéma'],
   ],
-  // distance en m, angle vers le bas en radians ; Poursuite s'ouvre à son recul maximal, on ne peut que se rapprocher
-  poursuite: { distance: 174 },
+  // distance en m, angle vers le bas en radians ; on peut reculer jusqu'à 3 fois la distance
+  // Poursuite : aussi loin que Drone, mais derrière la rame ; angle de près, puis à pleine distance
+  poursuite: { distance: 430, pres: 0.17, angle: 0.3 },
   drone: { distance: 430, angle: 0.36 },
   // tunnel vu en coupe : durée de la montée (s), part d'opacité de la coupe (1 = ville effacée)
   tunnel: { montee: 2.5, distance: 225, angle: 0.78, sol: 0.86, batiments: 0.72 },
@@ -4957,7 +4958,7 @@ new ResizeObserver(() => {
 {
   const ps = new Map();
   let pd = 0;
-  const zm = z => (mode === 'chase' ? clamp(z, 0.12, tK > 0.5 ? 3 : 1) : clamp(z, 0.35, 3));
+  const zm = z => clamp(z, mode === 'chase' ? 0.05 : 0.35, 3);
   cv.onpointerdown = e => {
     cv.setPointerCapture(e.pointerId);
     ps.set(e.pointerId, [e.clientX, e.clientY]);
@@ -5270,9 +5271,9 @@ function frame(dt, all) {
     const e = md === 'heli' ? 1 : tK * tK * (3 - 2 * tK);
     if (e < 1) {
       const f = atT(s - 24, 2.25, 2.5),
-        D = REG.poursuite.distance * Math.min(zoom, 1),
+        D = REG.poursuite.distance * zoom,
         a = Math.atan2(f.hx, f.hy) + -0.27 + yaw + Math.sin(wall * 0.05) * 0.05,
-        p = clamp(0.17 + pit, -0.02, 1.3);
+        p = clamp(mix(REG.poursuite.pres, REG.poursuite.angle, clamp((D - 60) / 370, 0, 1)) + pit, -0.02, 1.3);
       cx = f.x + Math.sin(a) * Math.cos(p) * D;
       cy = f.y + Math.cos(a) * Math.cos(p) * D;
       cz = Math.max(f.z + Math.sin(p) * D, gA(cx, cy, s - 24) + 2.5);
@@ -5280,9 +5281,10 @@ function frame(dt, all) {
       dy = f.y - cy;
       dz = f.z + 1 - cz;
       fov = 50;
+      if (D > 200) md = 'heli'; // vu de loin : mêmes portées de décor et d'ombres que Drone
     }
     if (e > 0) {
-      const au = md === 'chase',
+      const au = mode === 'chase',
         f = at(s - 60, 0, 0),
         dp = prof(PS(clamp(s - 60, 1, L - 1))) * tK,
         D = (au ? (REG.tunnel.distance + dp * 1.5) * Math.max(zoom, 0.35) : REG.drone.distance * zoom),
