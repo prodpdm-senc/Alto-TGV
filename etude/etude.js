@@ -1,7 +1,17 @@
 'use strict';
 // Page « Carte et étude ». Données : donnees.json, fabriqué par atelier.py (etude_donnees)
 const $ = i => document.getElementById(i),
-  fr = (x, d = 1) => x.toFixed(d).replace('.', ',');
+  EN = document.documentElement.lang === 'en',
+  MOTS = {"En tunnel":"In tunnel","Sur viaduc ou pont":"On viaduct or bridge","Au sol":"At ground level","La carte n’a pas pu être chargée. Rechargez la page.":"The map could not be loaded. Reload the page.","{0} à {1} km/h":"{0} to {1} km/h","Jusqu’à {0} km/h":"Up to {0} km/h","Corridor étudié":"Study corridor","Pointillé : tunnel":"Dashed: tunnel",", express à {0} km/h pour une limite de {1} km/h":", express at {0} km/h where the limit is {1} km/h",", courbe de {0} m":", {0} m curve","Distance":"Distance","Rayon":"Radius","Limite":"Limit","Hypothèse":"Assumption","Longueur":"Length","Rayon min.":"Min. radius","Express":"Express","Omnibus":"Stopping","Longueur Montréal–Ottawa":"Montréal–Ottawa length","dont voies VIA Bassin Peel → Gare Centrale":"of which VIA tracks, Peel Basin → Central Station","dont tunnel":"of which tunnel","dont voie VIA existante (Alexandria)":"of which existing VIA track (Alexandria)","Rayon minimal (hors tunnel)":"Minimum radius (outside tunnel)","Express (sans arrêt)":"Express (non-stop)","Omnibus (5 min à Laval)":"Stopping train (5 min at Laval)","Montréal → Laval (omnibus)":"Montréal → Laval (stopping train)","Vitesse moyenne express":"Express average speed","Scénario avis au marché, sans marge (express / omnibus)":"Market notice scenario, no margin (express / stopping)","Retenu: lissage de la courbe dessinée 250 m, rayon minimal 625 m":"Selected: drawn curve smoothed over 250 m, minimum radius 625 m","Lissage 150 m":"150 m smoothing","Lissage 400 m":"400 m smoothing","Rayon minimal 600 m (limite de la classe 120 km/h)":"Minimum radius 600 m (limit of the 120 km/h class)","Rayon minimal 800 m":"Minimum radius 800 m","Pire cas: vitesse limitée à 300 km/h, marge 20 km/h (280 km/h réels)":"Worst case: speed limited to 300 km/h, 20 km/h margin (280 km/h actual)","Pire cas: limitée à 300 km/h, marge 40 km/h":"Worst case: limited to 300 km/h, 40 km/h margin","Limitée à 300 km/h, sans marge (300 km/h réels)":"Limited to 300 km/h, no margin (300 km/h actual)","Montréal, bassin Peel":"Montréal, Peel Basin","Laval, autoroute 15":"Laval, Highway 15","Ottawa, gare VIA":"Ottawa, VIA station","Au-dessus du bassin Peel : 6 voies, 3 quais centraux de 260 m, station REM à l’ouest":"Above Peel Basin: 6 tracks, three 260 m island platforms, REM station to the west","Comme Aix-en-Provence TGV : 2 voies à quai et 2 voies centrales pour les express à 200 km/h. En tranchée d’environ 8 m dans le terre-plein de l’A-15, dont chaque chaussée s’écarte d’environ 2 m":"Like Aix-en-Provence TGV: 2 platform tracks and 2 centre tracks for express trains at 200 km/h. In a cut about 8 m deep in the A-15 median, with each roadway shifted by about 2 m","Gare VIA existante : 2 voies à quai et 2 voies centrales ; les voies se prolongent vers Toronto":"Existing VIA station: 2 platform tracks and 2 centre tracks; the tracks continue toward Toronto"}, // sim/anglais.json, section « etude »
+  dico = k => {
+    if (!EN) return k;
+    if (MOTS[k] == null) console.error('sans traduction : ' + k);
+    return MOTS[k] ?? k;
+  },
+  trad = (t, ...v) => dico(t.reduce((a, x, i) => a + `{${i - 1}}` + x)).replace(/\{(\d)\}/g, (m, i) => v[i]),
+  // texte des données : un nombre seul n'a besoin que du point décimal
+  dit = t => (/^[\d\s,.–—/]*(km|m|min|km\/h)?$/.test(t) ? (EN ? t.replace(/(\d),(?=\d)/g, '$1.').replace(/(\d) (?=\d{3})/g, '$1,') : t) : dico(t)),
+  fr = (x, d = 1) => (EN ? x.toFixed(d) : x.toFixed(d).replace('.', ','));
 // [vitesse maximale de la classe, couleur], de la plus lente à la plus rapide
 const CLASSES = [
   [100, '#f4a300'],
@@ -10,7 +20,7 @@ const CLASSES = [
   [300, '#2a7f9e'],
   [320, '#0b3c5d'],
 ];
-const TYPES = { t: ['En tunnel', '#8a97a0'], v: ['Sur viaduc ou pont', '#ffd23f'], s: ['Au sol', '#5f8f6b'] };
+const TYPES = { t: [trad`En tunnel`, '#8a97a0'], v: [trad`Sur viaduc ou pont`, '#ffd23f'], s: [trad`Au sol`, '#5f8f6b'] };
 const Z = 10, // l'unité de la carte est le pixel d'une tuile de niveau 10
   PX = 256 * 2 ** Z;
 const px = (la, lo) => [((lo + 180) / 360) * PX, ((1 - Math.asinh(Math.tan((la * Math.PI) / 180)) / Math.PI) / 2) * PX];
@@ -23,7 +33,7 @@ const classe = v => Math.max(0, CLASSES.findIndex(c => v <= c[0]));
     if (!r.ok) throw Error(r.status);
     D = await r.json();
   } catch (e) {
-    $('lk').textContent = 'La carte n’a pas pu être chargée. Rechargez la page.';
+    $('lk').textContent = trad`La carte n’a pas pu être chargée. Rechargez la page.`;
     $('voir').hidden = true;
     throw e;
   }
@@ -215,7 +225,7 @@ const classe = v => Math.max(0, CLASSES.findIndex(c => v <= c[0]));
     })
     .join('');
   $('leg').innerHTML =
-    CLASSES.map((c, i) => `<span style="--c:${c[1]}">${i ? CLASSES[i - 1][0] + 1 + ' à ' : 'Jusqu’à '}${c[0]} km/h</span>`).join('') + '<span style="--c:#6b5b95">Corridor étudié</span>Pointillé : tunnel';
+    CLASSES.map((c, i) => `<span style="--c:${c[1]}">${i ? trad`${CLASSES[i - 1][0] + 1} à ${c[0]} km/h` : trad`Jusqu’à ${c[0]} km/h`}</span>`).join('') + `<span style="--c:#6b5b95">${trad`Corridor étudié`}</span>${trad`Pointillé : tunnel`}`;
 
   // ---------- profil de vitesse ----------
   const lire = (A, x) => {
@@ -244,7 +254,7 @@ const classe = v => Math.max(0, CLASSES.findIndex(c => v <= c[0]));
   const vers = e => (e.buttons || e.type === 'click') && choisir(((e.offsetX - X(0)) / (X(KM) - X(0))) * KM);
   $('prof').onclick = $('prof').onpointermove = vers;
   $('types').innerHTML = Object.entries(TYPES)
-    .map(([t, [n, c]]) => `<span style="--c:${c}">${n} : ${fr(D.types.reduce((s, q) => s + (q[2] === t ? q[1] - q[0] : 0), 0))} km</span>`)
+    .map(([t, [n, c]]) => `<span style="--c:${c}">${n}${EN ? '' : ' '}: ${fr(D.types.reduce((s, q) => s + (q[2] === t ? q[1] - q[0] : 0), 0))} km</span>`)
     .join('');
 
   // ---------- position choisie, commune à la carte et au profil ----------
@@ -253,8 +263,9 @@ const classe = v => Math.max(0, CLASSES.findIndex(c => v <= c[0]));
     km = Math.max(0, Math.min(KM, v));
     const s = D.secs.find(s => km <= s.b) || D.secs[D.secs.length - 1];
     $('lk').textContent = `Km ${fr(km)}`;
-    $('lt').textContent = `${TYPES[type(km)[2]][0].toLowerCase()}, express à ${Math.round(lire(D.ex, km))} km/h pour une limite de ${s.v} km/h${s.r && s.r < 6000 ? `, courbe de ${s.r.toLocaleString('fr-CA')} m` : ''}`;
-    $('voir').href = `../#km=${km.toFixed(1)}`;
+    $('lt').textContent = TYPES[type(km)[2]][0].toLowerCase() + trad`, express à ${Math.round(lire(D.ex, km))} km/h pour une limite de ${s.v} km/h` + (s.r && s.r < 6000 ? trad`, courbe de ${s.r.toLocaleString(EN ? 'en-CA' : 'fr-CA')} m` : '');
+    $('voir').href = $('sim').getAttribute('href') + `#km=${km.toFixed(1)}`;
+    $('langue').href = $('langue').getAttribute('href').split('#')[0] + `#km=${km.toFixed(1)}`;
     $('pos').value = km;
     $('pos').setAttribute('aria-valuetext', $('lk').textContent + ', ' + $('lt').textContent);
     const x = X(km);
@@ -263,17 +274,17 @@ const classe = v => Math.max(0, CLASSES.findIndex(c => v <= c[0]));
     $('cup').setAttribute('cx', x);
     $('cup').setAttribute('cy', Y(lire(D.ex, km)));
     $('ici').setAttribute('transform', `translate(${xy(km)}) scale(${1 / k})`);
-    history.replaceState(null, '', `#km=${km.toFixed(1)}`);
+    history.replaceState(null, '', location.pathname + `#km=${km.toFixed(1)}`);
   }
   $('pos').max = KM;
   $('pos').oninput = e => choisir(+e.target.value);
 
   // ---------- tableaux ----------
   const lignes = (T, tete) => (tete ? `<tr>${tete.map(t => `<th>${t}</th>`).join('')}</tr>` : '') + T.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('');
-  $('cmp').innerHTML = lignes(D.chiffres);
-  $('gares').innerHTML = lignes(D.gares.map(g => [`<b>${g.nom}</b><small>${g.status}</small>`]));
-  $('courbes').innerHTML = lignes(D.courbes, ['Distance', 'Rayon', 'Limite']);
-  $('sens').innerHTML = lignes(D.sens, ['Hypothèse', 'Longueur', 'Rayon min.', 'Express', 'Omnibus']);
+  $('cmp').innerHTML = lignes(D.chiffres.map(r => r.map(dit)));
+  $('gares').innerHTML = lignes(D.gares.map(g => [`<b>${dico(g.nom)}</b><small>${dico(g.status)}</small>`]));
+  $('courbes').innerHTML = lignes(D.courbes.map(r => r.map(dit)), [trad`Distance`, trad`Rayon`, trad`Limite`]);
+  $('sens').innerHTML = lignes(D.sens.map(r => r.map(dit)), [trad`Hypothèse`, trad`Longueur`, trad`Rayon min.`, trad`Express`, trad`Omnibus`]);
 
   const taille = () => {
     cw = $('carte').clientWidth;

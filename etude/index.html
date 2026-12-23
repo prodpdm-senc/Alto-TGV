@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><title>Carte et étude du tracé – TGV Montréal–Ottawa</title>
 <meta name="description" content="Carte, vitesses et hypothèses de l’étude indépendante d’un TGV Montréal–Ottawa de 184 km, à la base du simulateur 3D.">
-<link rel="canonical" href="https://prodpdm-senc.github.io/Alto-TGV/etude/">
+<link rel="canonical" href="https://prodpdm-senc.github.io/Alto-TGV/etude/"><link rel="alternate" hreflang="fr" href="https://prodpdm-senc.github.io/Alto-TGV/etude/"><link rel="alternate" hreflang="en" href="https://prodpdm-senc.github.io/Alto-TGV/en/etude/">
 <meta property="og:type" content="website"><meta property="og:locale" content="fr_CA"><meta property="og:url" content="https://prodpdm-senc.github.io/Alto-TGV/etude/">
 <meta property="og:title" content="Carte et étude du tracé – TGV Montréal–Ottawa"><meta property="og:description" content="Carte, vitesses et hypothèses d’une étude indépendante, à la base du simulateur 3D."><meta property="og:image" content="https://prodpdm-senc.github.io/Alto-TGV/apercu.jpg">
 <meta name="theme-color" content="#12262c"><link rel="icon" href="../icone.svg" type="image/svg+xml">
@@ -21,6 +21,7 @@ section { margin: 0 0 38px; }
 a { color: var(--acc); }
 button, .go, #voir { font: inherit; font-weight: 600; min-height: 44px; padding: 8px 14px; border-radius: 9px; border: 1px solid var(--line); background: #ffffff14; color: var(--ink); cursor: pointer; }
 .go, #voir { display: inline-flex; align-items: center; flex: none; background: var(--acc); border-color: var(--acc); color: #12262c; text-decoration: none; }
+header .lang { display: grid; place-items: center; min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: 9px; color: var(--ink); font-weight: 600; text-decoration: none; }
 :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .barre { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
 .barre label { display: flex; gap: 7px; align-items: center; min-height: 44px; }
@@ -59,7 +60,7 @@ summary { padding: 12px 0; font-weight: 600; cursor: pointer; }
 details p { max-width: 72ch; margin: 0 0 12px; }
 @media (max-width: 480px) { h1 { font-size: 18px; } .barre button { padding: 8px 10px; } #lu { align-items: flex-start; flex-direction: column; } #voir { width: 100%; justify-content: center; } }
 </style></head><body>
-<header><h1>Carte et étude du tracé</h1><a class="go" id="sim" href="../">Simulateur 3D</a></header>
+<header><h1>Carte et étude du tracé</h1><a class="lang" href="../en/etude/" lang="en" hreflang="en" id="langue" aria-label="English version">EN</a><a class="go" id="sim" href="../">Simulateur 3D</a></header>
 <main>
 <p class="intro">L’étude à l’origine du simulateur : un tracé hypothétique de Montréal à Ottawa, avec un arrêt à Laval. Étude indépendante, sans lien avec Alto ni VIA Rail.</p>
 <section aria-label="Carte">
@@ -83,5 +84,5 @@ details p { max-width: 72ch; margin: 0 0 12px; }
 <details><summary>Sources</summary><p>Fond de carte, voies existantes et limites de VIA : © les contributeurs d’OpenStreetMap (ODbL). Routes : Réseau routier national, Statistique Canada. Relief : Ressources naturelles Canada. Tunnel et vitesses d’exploitation : avis préliminaire au marché d’Alto.</p></details>
 </section></main>
 <noscript>Cette page a besoin de JavaScript.</noscript>
-<script src="etude.js?v=d6a7cba3"></script>
+<script src="etude.js?v=bf4cf696"></script>
 </body></html>

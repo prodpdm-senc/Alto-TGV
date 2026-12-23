@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8"><title>L’impact du TGV Montréal–Ottawa</title>
+<html lang="fr"><head><meta charset="utf-8"><title>Tracé Alto TGV Montréal Ottawa</title>
 <meta name="description" content="Visite 3D de ce que 184 km de TGV changeraient entre Montréal et Ottawa : tunnel, gare, routes et terres agricoles, sur un tracé hypothétique.">
-<link rel="canonical" href="https://prodpdm-senc.github.io/Alto-TGV/">
+<link rel="canonical" href="https://prodpdm-senc.github.io/Alto-TGV/"><link rel="alternate" hreflang="fr" href="https://prodpdm-senc.github.io/Alto-TGV/"><link rel="alternate" hreflang="en" href="https://prodpdm-senc.github.io/Alto-TGV/en/">
 <meta property="og:type" content="website"><meta property="og:locale" content="fr_CA"><meta property="og:url" content="https://prodpdm-senc.github.io/Alto-TGV/">
-<meta property="og:title" content="L’impact du TGV Montréal–Ottawa"><meta property="og:description" content="Visite 3D de ce que 184 km de TGV changeraient entre Montréal et Ottawa : tunnel, gare, routes et terres agricoles, sur un tracé hypothétique.">
+<meta property="og:title" content="Tracé Alto TGV Montréal Ottawa"><meta property="og:description" content="Visite 3D de ce que 184 km de TGV changeraient entre Montréal et Ottawa : tunnel, gare, routes et terres agricoles, sur un tracé hypothétique.">
 <meta property="og:image" content="https://prodpdm-senc.github.io/Alto-TGV/apercu.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#12262c"><link rel="icon" href="icone.svg" type="image/svg+xml">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -136,6 +136,34 @@ h1 {
   margin: 5px 0 0;
   font-size: 15px;
   text-shadow: 0 1px 4px #000a;
+}
+/* choix de la langue : en haut de l'accueil, de l'écran de chargement et de la barre */
+.lang {
+  color: var(--ink);
+  font-size: 16px;
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  flex: none;
+  background: var(--pan);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-weight: 600;
+  text-decoration: none;
+}
+header .lang {
+  padding: 0;
+}
+#load .lang {
+  position: fixed;
+  top: calc(8px + env(safe-area-inset-top));
+  right: calc(18px + env(safe-area-inset-right));
+}
+#dep .lang {
+  float: right;
+  margin: 0 0 8px 12px;
 }
 .tools {
   flex: none;
@@ -668,6 +696,12 @@ td:last-child {
     clear: both;
   }
 }
+@media (max-width: 480px) {
+  #where {
+    font-size: 14px;
+    -webkit-line-clamp: 3;
+  }
+}
 @media (max-width: 660px) {
   #dock {
     flex-wrap: wrap;
@@ -781,8 +815,8 @@ a {
 }
 </style></head><body>
 <canvas id="gl" aria-label="Vue 3D du trajet"></canvas>
-<header><div><h1>L’impact du TGV Montréal–Ottawa</h1><p id="where"></p></div>
-<div class="tools"><button id="bdep">Accueil</button><button id="bres" aria-pressed="false">Impact en chiffres</button><a class="bt" href="etude/">Carte et étude</a><button id="bset" aria-pressed="false">Réglages</button></div><button id="bmen" class="tac" aria-expanded="false">Menu</button></header>
+<header><div><h1>Tracé Alto TGV Montréal Ottawa</h1><p id="where"></p></div>
+<div class="tools"><button id="bdep">Accueil</button><button id="bres" aria-pressed="false">Impact en chiffres</button><a class="bt vetude" href="etude/">Carte et étude</a><button id="bset" aria-pressed="false">Réglages</button></div><a class="lang" href="en/" lang="en" hreflang="en" aria-label="English version">EN</a><button id="bmen" class="tac" aria-expanded="false">Menu</button></header>
 <div id="mmb"><canvas id="mm" role="img" aria-label="Minimap : position du train sur le tracé. Touchez pour vous y rendre."></canvas><div><button id="mzm" aria-label="Élargir la minimap">−</button><button id="mzp" aria-label="Rapprocher la minimap">+</button><button id="mmt" aria-controls="mm" aria-expanded="true"></button></div></div>
 <div id="bars"></div><button id="xcin">Quitter</button>
 <section id="dock" aria-label="Conduite"><button id="play"></button><div id="cR"><b><span id="cV">0</span> <small>km/h</small></b><span id="cS"></span></div>
@@ -801,17 +835,17 @@ a {
 <h3 class="agr">Terres agricoles</h3><p id="agt" class="agr"></p><details class="agr"><summary id="ags"></summary><div id="agl"></div></details>
 <details style="margin-top:14px"><summary>Méthode, limites et sources</summary>
 <p>Ce tracé est une hypothèse d’étude indépendante, pas un document d’Alto. Les emplacements et dimensions des ouvrages sont des hypothèses de travail.</p>
-<p>Le tracé et les plafonds de vitesse viennent de <a href="etude/">l’étude du tracé</a>. Le profil en long limite déblais et remblais sur le terrain réel, avec 25 ‰ au plus, sauf près du tunnel (35 ‰). Le train suit un modèle TGV M : 510 t en charge, 7,4 MW, 320 km/h au plus.</p>
+<p>Le tracé et les plafonds de vitesse viennent de <a class="vetude" href="etude/">l’étude du tracé</a>. Le profil en long limite déblais et remblais sur le terrain réel, avec 25 ‰ au plus, sauf près du tunnel (35 ‰). Le train suit un modèle TGV M : 510 t en charge, 7,4 MW, 320 km/h au plus.</p>
 <p>La voie passe au-dessus des autoroutes et des artères ; les petites routes passent par-dessus la voie. Restent deux passages à niveau sur la voie VIA existante à Ottawa et un croisement près de l’A-15, au km 14,8.</p>
 <p>Ce tracé ne permet de rien conclure sur un terrain ou une propriété en particulier : il suit des limites de champs vues sur photo aérienne, pas les limites de lots.</p>
 <p>Routes : Réseau routier national de Statistique Canada (Québec 9.0, 2018 ; Ontario 18.0, 2025), Licence du gouvernement ouvert – Canada. Sol, arbres et hauteurs : LiDAR MNEHR de Ressources naturelles Canada, complété au loin par Terrain Tiles (AWS). Bâtiments : Canadian Building Footprints de Microsoft (ODbL). Couleurs du sol : images Copernicus Sentinel-2 modifiées, 2025. Détail des champs, de la 640 à Ottawa : photos aériennes du ministère des Ressources naturelles et des Forêts du Québec (2018, CC BY 4.0) et de l’Ontario (DRAPE 2019-2020, Licence du gouvernement ouvert – Ontario), modifiées. Cultures : parcelles déclarées 2026 de La Financière agricole du Québec (CC BY 4.0) et Inventaire annuel des cultures 2025 d’Agriculture et Agroalimentaire Canada, Licence du gouvernement ouvert – Canada. Maïs debout, balles de foin et bétail : illustratifs. Occupation du sol : ESA WorldCover 2021.</p>
 <p>Façades, gares, arbres et équipements sont des interprétations. La rame reprend les proportions du TGV M, avec une livrée originale qui n’est pas celle d’Alto.</p></details></aside>
-<div id="dep" role="dialog" aria-modal="true" aria-labelledby="dtt" hidden><div><h2 id="dtt">L’impact du TGV<br>Montréal–Ottawa</h2><p>Ce que 184 km de ligne changeraient pour les villes, les routes et les terres agricoles.</p>
+<div id="dep" role="dialog" aria-modal="true" aria-labelledby="dtt" hidden><div><a class="lang" href="en/" lang="en" hreflang="en">English</a><h2 id="dtt">Tracé Alto TGV<br>Montréal Ottawa</h2><p>Ce que 184 km de ligne changeraient pour les villes, les routes et les terres agricoles.</p>
 <button id="vgo" class="go">Visiter la ligne<span id="vgn"></span></button>
 <h3>Ou faire le trajet en train</h3><div id="dtr"><button data-g="0" data-d="1">Montréal → Ottawa</button><button data-g="2" data-d="-1">Ottawa → Montréal</button><button data-g="1" data-d="1">Laval → Ottawa</button><button data-g="1" data-d="-1">Laval → Montréal</button></div>
-<p class="lien"><a href="etude/">Voir la carte et l’étude du tracé</a></p>
+<p class="lien"><a class="vetude" href="etude/">Voir la carte et l’étude du tracé</a></p>
 <button id="dx" hidden>Reprendre</button><small id="dtx" aria-live="polite">Étude indépendante, sans lien avec Alto ni VIA Rail.</small></div></div>
-<noscript>Ce simulateur a besoin de JavaScript.</noscript><div id="load"><b>L’impact du TGV Montréal–Ottawa</b><span id="lm">Chargement du relief…</span><i><span id="lb"></span></i><small>Étude hypothétique et indépendante, sans lien avec Alto ni VIA Rail.</small></div>
+<noscript>Ce simulateur a besoin de JavaScript.</noscript><div id="load"><a class="lang" href="en/" lang="en" hreflang="en">English</a><b>Tracé Alto TGV Montréal Ottawa</b><span id="lm">Chargement du relief…</span><i><span id="lb"></span></i><small>Étude hypothétique et indépendante, sans lien avec Alto ni VIA Rail.</small></div>
 <script src="lib/three.min.js"></script>
-<script src="ride.js?v=7f46f39a"></script>
+<script src="ride.js?v=0d2ce870"></script>
 </body></html>

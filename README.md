@@ -1,8 +1,10 @@
-# L’impact du TGV Montréal–Ottawa
+# Tracé Alto TGV Montréal Ottawa
 
 Visite 3D de ce que 184 km de TGV changeraient entre Montréal et Ottawa : tunnel, gare, routes et terres agricoles, sur un tracé hypothétique.
 
 **Essayer : https://prodpdm-senc.github.io/Alto-TGV/**
+
+**English version: https://prodpdm-senc.github.io/Alto-TGV/en/** (independent, hypothetical study, not affiliated with Alto or VIA Rail)
 
 Étude hypothétique et indépendante, sans lien avec Alto ni VIA Rail. Le tracé n'est pas un tracé officiel.
 
@@ -30,6 +32,7 @@ Site statique, sans compilation ni serveur.
 - `route.json`, `infra.json`, `roads.json` : tracé, ouvrages et routes
 - `agri.json` : passages agricoles et chemins de desserte
 - `land.png`, `elev.png`, `pk/` : occupation du sol, relief, bâtiments et images satellite
+- `en/` : pages en anglais, avec le même moteur et les mêmes données
 - `lib/` : three.js et police Overpass
 
 ## Sources et licences

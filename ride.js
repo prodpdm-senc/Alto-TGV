@@ -3,13 +3,25 @@ const $ = i => document.getElementById(i),
   T3 = THREE,
   clamp = (x, a, b) => (x < a ? a : x > b ? b : x),
   mix = (a, b, t) => a + (b - a) * t;
-const fr = (x, d = 0) => x.toFixed(d).replace('.', ',');
+// ---------- langue : français, ou anglais sous /en/ ----------
+// trad`Arrêt ${i} sur ${n}` et dico('Mirabel') cherchent leur traduction dans sim/anglais.json, section « moteur »
+const EN = document.documentElement.lang === 'en',
+  MOTS = {"Recharger":"Reload","Chargement du relief… {0} Mo":"Loading terrain… {0} MB","Le relief n’a pas pu être chargé. Vérifiez la connexion, puis rechargez la page.":"The terrain could not be loaded. Check your connection, then reload the page.","Ce navigateur ne peut pas afficher la 3D. Essayez-en un autre, ou activez WebGL.":"This browser cannot display 3D. Try another one, or turn on WebGL.","L’affichage 3D s’est interrompu.":"The 3D display was interrupted.","Pont agricole":"Farm overpass","Boviduc":"Cattle underpass","Pause":"Pause","Rouler":"Run","minutes":"minutes","De Montréal à Ottawa, avec 5 min d’arrêt à Laval, à {0} km/h au plus.":"From Montréal to Ottawa, with a 5 min stop at Laval, at {0} km/h at most.","De Montréal à Ottawa, sans arrêt, à {0} km/h au plus.":"From Montréal to Ottawa, non-stop, at {0} km/h at most.","Ligne en tunnel":"Line in tunnel","Ligne sur viaducs et ponts":"Line on viaducts and bridges","Ligne au sol":"Line at ground level","Croisements de routes avec un pont":"Road crossings with a bridge","{0} sur {1}":"{0} of {1}","En gare de Laval, départ dans {0} s":"At Laval station, departing in {0} s",", à {0} m sous terre":", {0} m underground","Replier la minimap":"Collapse minimap","Ouvrir la minimap":"Open minimap","Carte":"Map","Chargement du paysage…":"Loading scenery…","La voie coupe des champs en deux sur {0} km, entre Mirabel et l’Est ontarien. {1} boviducs, {2} ponts agricoles et {3} km de chemins les relient. Un champ coupé est en moyenne à {4} m d’un passage, contre {5} m avec les routes seules. La ligne occupe environ {6} ha de terres agricoles. Le tracé a été décalé de 147 m au plus pour suivre les limites de champs là où les courbes le permettent : environ un quart de terres séparées en moins.":"The line splits fields for {0} km, between Mirabel and Eastern Ontario. {1} cattle underpasses, {2} farm overpasses and {3} km of lanes reconnect them. A split field is on average {4} m from a crossing, compared with {5} m using roads alone. The line occupies about {6} ha of farmland. The route was shifted by up to 147 m to follow field edges where the curves allow it: about a quarter less land cut off.","Voir les {0} passages agricoles":"See the {0} farm crossings","Pont agricole de 5 m":"5 m wide farm overpass","Boviduc de {0} m, hauteur libre {1} m":"{0} m wide cattle underpass, {1} m clearance","Arrêt {0} sur {1} · km {2}":"Stop {0} of {1} · km {2}","Suivant":"Next","Terminer":"Finish","{0} arrêts, environ 3 minutes":"{0} stops, about 3 minutes","Image calculée : {0} × {1} pixels":"Rendered image: {0} × {1} pixels",", {0} images/s":", {0} frames/s","Poursuite":"Chase","Drone":"Drone","Cinéma":"Cinema","Mirabel":"Mirabel","Argenteuil":"Argenteuil","Est ontarien":"Eastern Ontario","Mont Royal":"Mount Royal","Fleuve Saint-Laurent":"St. Lawrence River","Canal de Lachine":"Lachine Canal","Griffintown":"Griffintown","Centre-ville de Montréal":"Downtown Montréal","Rivière des Prairies":"Rivière des Prairies","Laval":"Laval","Rivière des Mille Îles":"Rivière des Mille Îles","Boisbriand":"Boisbriand","Sainte-Thérèse":"Sainte-Thérèse","Aéroport de Mirabel":"Mirabel Airport","Saint-André-d’Argenteuil":"Saint-André-d’Argenteuil","Rivière des Outaouais":"Ottawa River","Carillon":"Carillon","Pointe-Fortune":"Pointe-Fortune","Vankleek Hill":"Vankleek Hill","Casselman":"Casselman","Limoges":"Limoges","Centre-ville d’Ottawa":"Downtown Ottawa","Montréal, Bassin Peel":"Montréal, Peel Basin","Tunnel sous Montréal":"Tunnel under Montréal","Laval, autoroutes 15, 440 et 13":"Laval, highways 15, 440 and 13","Boisbriand et Sainte-Thérèse":"Boisbriand and Sainte-Thérèse","Saint-Hermas et Argenteuil":"Saint-Hermas and Argenteuil","Est ontarien, après la rivière des Outaouais":"Eastern Ontario, past the Ottawa River","Est ontarien, avant la rivière des Outaouais":"Eastern Ontario, before the Ottawa River","Plaine de l’Est ontarien":"Eastern Ontario plain","Banlieue est d’Ottawa":"Ottawa’s eastern suburbs","Voie VIA existante, arrivée à Ottawa":"Existing VIA track, arriving in Ottawa","Voie VIA existante, départ d’Ottawa":"Existing VIA track, leaving Ottawa","Départ au bassin Peel":"Departure from Peel Basin","La ligne quitte Montréal sur un viaduc de 1 km, puis passe en tunnel. Ottawa est à 184 km.":"The line leaves Montréal on a 1 km viaduct, then enters a tunnel. Ottawa is 184 km away.","Sous la ville":"Under the city","Du km 1 au km {finTunnel}, la voie est en tunnel : {kmTunnel} km sans occuper la surface. Elle ressort ici, à Laval.":"From km 1 to km {finTunnel}, the line is in a tunnel: {kmTunnel} km without taking up space on the surface. It comes out here, in Laval.","Une gare au milieu de l’autoroute":"A station in the middle of the highway","La gare de Laval tient dans le terre-plein de l’autoroute 15. Chaque chaussée s’écarte d’environ 2 m pour lui faire place.":"Laval station fits in the median of Highway 15. Each roadway shifts by about 2 m to make room for it.","Relier les champs coupés en deux":"Reconnecting split fields","À Mirabel, le tracé suit les limites de champs quand la courbe le permet. Là où il coupe un champ, un pont agricole laisse passer la machinerie.":"In Mirabel, the route follows field edges where the curve allows it. Where it splits a field, a farm overpass lets machinery across.","Un boviduc sous la voie":"A cattle underpass","Quand le remblai est assez haut, le passage se fait en dessous. Celui-ci mesure 5 m de large et 4,5 m de haut, pour les animaux et une partie de la machinerie.":"Where the embankment is high enough, the crossing goes underneath. This one is 5 m wide and 4.5 m high, for livestock and some machinery.","Traverser l’Outaouais":"Crossing the Ottawa River","Un viaduc de 2 km franchit la rivière des Outaouais et ses abords, puis la ligne entre en Ontario.":"A 2 km viaduct spans the Ottawa River and its banks, then the line enters Ontario.","La plaine de l’Est ontarien":"The Eastern Ontario plain","C’est ici que l’agriculture est la plus touchée. Avec les {passages} passages de la ligne, un champ coupé est en moyenne à {accesApres} m d’un accès, au lieu de {accesAvant} m.":"This is where farming is most affected. With the line’s {passages} crossings, a split field is on average {accesApres} m from an access point, instead of {accesAvant} m.","Ottawa en {minutes} minutes":"Ottawa in {minutes} minutes","La ligne rejoint la voie de VIA Rail jusqu’à la gare d’Ottawa. Vous pouvez maintenant faire le trajet, ou consulter l’impact en chiffres.":"The line joins the VIA Rail track into Ottawa station. You can now take the trip, or look at the impact in numbers."};
+const dico = k => {
+  if (!EN) return k;
+  if (MOTS[k] == null) console.error('sans traduction : ' + k);
+  return MOTS[k] ?? k;
+};
+const trad = (t, ...v) => dico(t.reduce((a, x, i) => a + `{${i - 1}}` + x)).replace(/\{(\d)\}/g, (m, i) => v[i]);
+// noms de routes : ceux des panneaux, sauf les mots « bretelle » et « autoroute 417 » (en Ontario)
+const rue = n => (EN ? n.replace(/^Bretelle (.+)/, '$1 ramp').replace('Bretelle', 'Ramp').replace('Autoroute 4', 'Highway 4') : n);
+const fr = (x, d = 0) => (EN ? x.toFixed(d) : x.toFixed(d).replace('.', ','));
 // ---------- chargement ----------
 // message plein écran quand le simulateur ne peut pas continuer
 function panne(t) {
   const d = document.createElement('div');
   d.id = 'panne';
-  d.innerHTML = '<p></p><button>Recharger</button>';
+  d.innerHTML = `<p></p><button>${trad`Recharger`}</button>`;
   d.firstChild.textContent = t;
   d.lastChild.onclick = () => location.reload();
   if (!$('panne')) document.body.append(d);
@@ -165,7 +177,7 @@ const got = [0, 0, 0, 0, 0],
   pr = i => n => {
     got[i] = n;
     $('lb').style.width = Math.min(100, ((got[0] + got[1] + got[2] + got[3] + got[4]) / tot) * 100) + '%';
-    $('lm').textContent = 'Chargement du relief… ' + fr((got[0] + got[1] + got[2] + got[3] + got[4]) / 1e6, 1) + ' Mo';
+    $('lm').textContent = trad`Chargement du relief… ${fr((got[0] + got[1] + got[2] + got[3] + got[4]) / 1e6, 1)} Mo`;
   };
 let R, land, elev, J, TR;
 let NF;
@@ -188,7 +200,7 @@ try {
   land = await pixels(b[1], 1);
   elev = await pixels(b[2], 3);
 } catch (e) {
-  panne('Le relief n’a pas pu être chargé. Vérifiez la connexion, puis rechargez la page.');
+  panne(trad`Le relief n’a pas pu être chargé. Vérifiez la connexion, puis rechargez la page.`);
   throw e;
 }
 for (let i = 0; i < land.d.length; i++) land.d[i] = Math.round(land.d[i] / 30);
@@ -392,14 +404,14 @@ const cv = $('gl'),
     try {
       return new T3.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' });
     } catch (e) {
-      panne('Ce navigateur ne peut pas afficher la 3D. Essayez-en un autre, ou activez WebGL.');
+      panne(trad`Ce navigateur ne peut pas afficher la 3D. Essayez-en un autre, ou activez WebGL.`);
       throw e;
     }
   })();
 // l'appareil a repris la mémoire graphique (fréquent sur iPhone après une longue pause)
 cv.addEventListener('webglcontextlost', e => {
   e.preventDefault();
-  panne('L’affichage 3D s’est interrompu.');
+  panne(trad`L’affichage 3D s’est interrompu.`);
 });
 rn.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
 rn.toneMapping = T3.NoToneMapping;
@@ -3470,7 +3482,7 @@ function build(ci) {
       const a = at(s);
       lab(
         g,
-        q.k === 'p' ? 'Pont agricole' : 'Boviduc',
+        q.k === 'p' ? trad`Pont agricole` : trad`Boviduc`,
         false,
         a.x - org.x,
         (q.k === 'p' ? z + 13.5 : z + 9.5) - org.z,
@@ -3775,7 +3787,7 @@ function build(ci) {
   for (const x of J.x)
     if (x[0] >= s0 && x[0] < s1 && x[3] !== 2 && x[2] !== 'cut' && !x[4]) {
       const a = at(x[0]);
-      lab(g, x[1], x[3] <= 1, a.x - org.x, (x[2] === 'over' ? a.z + 15 : a.z + 11) - org.z, -(a.y - org.y));
+      lab(g, rue(x[1]), x[3] <= 1, a.x - org.x, (x[2] === 'over' ? a.z + 15 : a.z + 11) - org.z, -(a.y - org.y));
     }
   if (ci % 4 === 0) {
     const dn = new Set();
@@ -3784,7 +3796,7 @@ function build(ci) {
         const i = (a + b) >> 1;
         if (Math.abs(q.off[i]) > 1500) continue;
         dn.add(q.name);
-        lab(g, q.name, true, q.x[i] - org.x, q.h[i] + 13 - org.z, -(q.y[i] - org.y));
+        lab(g, rue(q.name), true, q.x[i] - org.x, q.h[i] + 13 - org.z, -(q.y[i] - org.y));
       }
   }
   // ancien tracé
@@ -3822,7 +3834,7 @@ const PLC = [
 ].map(p => {
   const x = (p[2] + 74.6) * 111320 * Math.cos((45.5 * Math.PI) / 180),
     y = (p[1] - 45.5) * 111195;
-  return { n: p[0], x, y, h: Math.max(el(x, y), 0) + p[3] };
+  return { n: dico(p[0]), x, y, h: Math.max(el(x, y), 0) + p[3] };
 });
 const plG = new T3.Group();
 sc.add(plG);
@@ -4746,7 +4758,7 @@ const RAT = REG.accelerations,
   CAMS = REG.vues;
 const TAC = matchMedia('(max-width:760px),(pointer:coarse)'); // téléphone et iPad, même condition que dans page/style.css
 $('crt').innerHTML = RAT.map(r => `<option value="${r}">${r}×</option>`).join('');
-$('ccm').innerHTML = CAMS.map(c => `<option value="${c[0]}">${c[1]}</option>`).join('');
+$('ccm').innerHTML = CAMS.map(c => `<option value="${c[0]}">${dico(c[1])}</option>`).join('');
 $('sea').value = season;
 $('hr').value = hour;
 $('crt').onchange = e => {
@@ -4770,7 +4782,7 @@ for (const b of document.querySelectorAll('.fer')) b.onclick = ferme;
 const mark = () => {
   $('play').innerHTML =
     `<svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="${play ? 'M4 2h4.5v16H4zM11.5 2H16v16h-4.5z' : 'M5 2l13 8-13 8z'}"/></svg>`;
-  $('play').setAttribute('aria-label', play ? 'Pause' : 'Rouler');
+  $('play').setAttribute('aria-label', play ? trad`Pause` : trad`Rouler`);
   $('crt').value = rate;
   $('ccm').value = mode;
 };
@@ -4834,18 +4846,20 @@ $('hr').oninput = e => {
 };
 function results() {
   const a = sim(op);
-  $('rT').innerHTML = fr(a.T / 60, 0) + ' <small>minutes</small>';
+  $('rT').innerHTML = fr(a.T / 60, 0) + ` <small>${trad`minutes`}</small>`;
   $('rC').textContent =
-    `De Montréal à Ottawa, ${op.stop ? 'avec 5 min d’arrêt à Laval' : 'sans arrêt'}, à ${op.vmax} km/h au plus.`;
+    op.stop
+    ? trad`De Montréal à Ottawa, avec 5 min d’arrêt à Laval, à ${op.vmax} km/h au plus.`
+    : trad`De Montréal à Ottawa, sans arrêt, à ${op.vmax} km/h au plus.`;
   let via = 0,
     sol = 0;
   for (let i = 0; i < N; i++) if (!inTun(i * DS)) R.via[i] === '1' ? via++ : sol++;
   const x = J.x.filter(x => x[2] === 'under' || x[2] === 'over').length;
   $('rtab').innerHTML = [
-    ['Ligne en tunnel', fr((LAV - 1022) / 1000, 1) + ' km'],
-    ['Ligne sur viaducs et ponts', fr((via * DS) / 1000, 1) + ' km'],
-    ['Ligne au sol', fr((sol * DS) / 1000, 1) + ' km'],
-    ['Croisements de routes avec un pont', `${x} sur ${J.x.length}`],
+    [trad`Ligne en tunnel`, fr((LAV - 1022) / 1000, 1) + ' km'],
+    [trad`Ligne sur viaducs et ponts`, fr((via * DS) / 1000, 1) + ' km'],
+    [trad`Ligne au sol`, fr((sol * DS) / 1000, 1) + ' km'],
+    [trad`Croisements de routes avec un pont`, trad`${x} sur ${J.x.length}`],
   ]
     .map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`)
     .join('');
@@ -4931,7 +4945,7 @@ function light() {
   sE.userData.gd.material.color.setRGB((gE(0) * I) / Math.PI, (gE(1) * I) / Math.PI, (gE(2) * I) / Math.PI);
   m.tree.map = season === 2 ? TS.bare : TS.dec;
   for (const t of [train, onc]) t.userData.gl.emissiveIntensity = 0.1 + nightF * 0.35;
-  $('hro').textContent = Math.floor(hour) + ' h ' + String(Math.round((hour % 1) * 60)).padStart(2, '0');
+  $('hro').textContent = Math.floor(hour) + (EN ? ':' : ' h ') + String(Math.round((hour % 1) * 60)).padStart(2, '0');
   evT = clamp(
     0.4 / Math.pow((0.22 * (E[1] * dim * Math.max(sd.y, 0) + Math.PI * av[1])) / Math.PI + 0.012, 0.86),
     1,
@@ -5613,8 +5627,8 @@ function frame(dt, all) {
       const a = at(s),
         d = Math.round(a.gd - a.z);
       $('where').textContent = cur.stop
-        ? `En gare de Laval, départ dans ${Math.ceil(cur.stop)} s`
-        : zone(cur.s) + (tun && d > 5 ? `, à ${d} m sous terre` : '');
+        ? trad`En gare de Laval, départ dans ${Math.ceil(cur.stop)} s`
+        : zone(cur.s) + (tun && d > 5 ? trad`, à ${d} m sous terre` : '');
     }
     $('strip').setAttribute('aria-valuenow', Math.round(cur.s / 1000));
     drawStrip();
@@ -5635,9 +5649,11 @@ const ZN = [
   zone = s => {
     let r = ZN[0][1];
     for (const z of ZN) if (s >= z[0]) r = z[1];
-    return DIR > 0
-      ? r
-      : r.replace('arrivée à Ottawa', 'départ d’Ottawa').replace('après la rivière', 'avant la rivière');
+    return dico(
+      DIR > 0
+        ? r
+        : r.replace('arrivée à Ottawa', 'départ d’Ottawa').replace('après la rivière', 'avant la rivière'),
+    );
   };
 
 // ---------- minimap ----------
@@ -5901,10 +5917,10 @@ mmC.onclick = e => {
 const mmSet = (o, g) => {
   $('mmb').classList.toggle('min', !o);
   $('mmt').setAttribute('aria-expanded', o);
-  $('mmt').setAttribute('aria-label', o ? 'Replier la minimap' : 'Ouvrir la minimap');
+  $('mmt').setAttribute('aria-label', o ? trad`Replier la minimap` : trad`Ouvrir la minimap`);
   $('mmt').innerHTML = o
     ? '<svg viewBox="0 0 16 10" width="16" height="10" aria-hidden="true"><path d="M2 8l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>'
-    : 'Carte';
+    : trad`Carte`;
   if (o) mini();
   if (g)
     try {
@@ -5948,7 +5964,7 @@ const pre = async s => {
     await new Promise(r => setTimeout(r, 60));
   }
 };
-$('lm').textContent = 'Chargement du paysage…';
+$('lm').textContent = trad`Chargement du paysage…`;
 await pre(cur.s);
 frame(0, true);
 $('load').remove();
@@ -5968,13 +5984,13 @@ if (AG.st) {
     nb = AG.p.filter(q => q.k === 'b').length,
     np = AG.p.length - nb;
   $('agt').textContent =
-    `La voie coupe des champs en deux sur ${fr(t.coupe, 1)} km, entre Mirabel et l’Est ontarien. ${nb} boviducs, ${np} ponts agricoles et ${fr(t.ch, 0)} km de chemins les relient. Un champ coupé est en moyenne à ${t.ap[0]} m d’un passage, contre ${t.av[0]} m avec les routes seules. La ligne occupe environ ${t.ha} ha de terres agricoles. Le tracé a été décalé de 147 m au plus pour suivre les limites de champs là où les courbes le permettent : environ un quart de terres séparées en moins.`;
-  $('ags').textContent = `Voir les ${AG.p.length} passages agricoles`;
+    trad`La voie coupe des champs en deux sur ${fr(t.coupe, 1)} km, entre Mirabel et l’Est ontarien. ${nb} boviducs, ${np} ponts agricoles et ${fr(t.ch, 0)} km de chemins les relient. Un champ coupé est en moyenne à ${t.ap[0]} m d’un passage, contre ${t.av[0]} m avec les routes seules. La ligne occupe environ ${t.ha} ha de terres agricoles. Le tracé a été décalé de 147 m au plus pour suivre les limites de champs là où les courbes le permettent : environ un quart de terres séparées en moins.`;
+  $('ags').textContent = trad`Voir les ${AG.p.length} passages agricoles`;
   $('agl').innerHTML = AG.p
     .map(
       (q, i) =>
-        (i && AG.p[i - 1].z === q.z ? '' : `<h4>${q.z}</h4>`) +
-        `<button data-i="${i}"><b>km ${fr(q.s / 1000, 1)}</b><span>${q.k === 'p' ? 'Pont agricole de 5 m' : `Boviduc de ${q.l} m, hauteur libre ${fr(q.h, 1)} m`}</span></button>`,
+        (i && AG.p[i - 1].z === q.z ? '' : `<h4>${dico(q.z)}</h4>`) +
+        `<button data-i="${i}"><b>km ${fr(q.s / 1000, 1)}</b><span>${q.k === 'p' ? trad`Pont agricole de 5 m` : trad`Boviduc de ${q.l} m, hauteur libre ${fr(q.h, 1)} m`}</span></button>`,
     )
     .join('');
   $('agl').onclick = e => {
@@ -5996,7 +6012,7 @@ const CHIFFRES = {
   minutes: Math.round(sim({ stop: 1, vmax: 320, rel: 1 }).T / 60),
 };
 const rempli = t => t.replace(/\{(\w+)\}/g, (m, k) => CHIFFRES[k] ?? m);
-const VIS = ARRETS.map(a => ({ ...a, s: a.s < 0 ? L + a.s : a.s, titre: rempli(a.titre), texte: rempli(a.texte) }));
+const VIS = ARRETS.map(a => ({ ...a, s: a.s < 0 ? L + a.s : a.s, titre: rempli(dico(a.titre)), texte: rempli(dico(a.texte)) }));
 async function visite(i) {
   const n = ++vP,
     a = VIS[i];
@@ -6007,11 +6023,11 @@ async function visite(i) {
   }
   vI = i;
   $('vis').hidden = false;
-  $('vn').textContent = `Arrêt ${i + 1} sur ${VIS.length} · km ${fr(a.s / 1000, 1)}`;
+  $('vn').textContent = trad`Arrêt ${i + 1} sur ${VIS.length} · km ${fr(a.s / 1000, 1)}`;
   $('vt').textContent = a.titre;
   $('vx').textContent = a.texte;
   $('vav').disabled = !i;
-  $('vsu').textContent = i < VIS.length - 1 ? 'Suivant' : 'Terminer';
+  $('vsu').textContent = i < VIS.length - 1 ? trad`Suivant` : trad`Terminer`;
   resize();
   await pre(a.s);
   if (n !== vP) return;
@@ -6041,7 +6057,7 @@ addEventListener('keydown', e => {
   if (e.key === 'ArrowRight' && vI < VIS.length - 1) visite(vI + 1);
   if (e.key === 'ArrowLeft' && vI) visite(vI - 1);
 });
-$('vgn').textContent = `${VIS.length} arrêts, environ 3 minutes`;
+$('vgn').textContent = trad`${VIS.length} arrêts, environ 3 minutes`;
 
 // ---------- accueil : visite ou trajet ----------
 let dPlay = false;
@@ -6087,7 +6103,7 @@ async function depart(g, d) {
 const attend = async f => {
   const t = $('dtx').textContent;
   $('dep').setAttribute('aria-busy', true);
-  $('dtx').textContent = 'Chargement du paysage…';
+  $('dtx').textContent = trad`Chargement du paysage…`;
   try {
     await f();
   } finally {
@@ -6117,7 +6133,7 @@ $('dep').addEventListener('keydown', e => {
   e.stopPropagation();
   if (e.key === 'Escape' && depOuvre.fait) depFerme(dPlay);
   if (e.key === 'Tab') {
-    const f = [...$('dep').querySelectorAll('button')].filter(b => !b.hidden),
+    const f = [...$('dep').querySelectorAll('a,button')].filter(b => !b.hidden),
       a = f[0],
       z = f[f.length - 1];
     if (e.shiftKey && document.activeElement === a) {
@@ -6129,15 +6145,22 @@ $('dep').addEventListener('keydown', e => {
     }
   }
 });
-// lien avec la page « Carte et étude » : #km=54.2 ouvre le simulateur à cet endroit, et le lien de retour garde la position
-document.querySelectorAll('a[href="etude/"]').forEach(a => a.addEventListener('click', () => (a.href = depOuvre.fait ? 'etude/#km=' + fr(cur.s / 1000, 1).replace(',', '.') : 'etude/')));
-const lien = /^#km=([\d.]+)$/.exec(location.hash);
-if (lien) {
+// liens qui gardent la position : page « Carte et étude » (#km=54.2) et autre langue (#km=54.2&vue=chase&sens=-1 ou #visite=3)
+const garde = (q, f) => document.querySelectorAll(q).forEach(a => a.addEventListener('click', () => (a.href = a.getAttribute('href').split('#')[0] + f())));
+const km_ = () => '#km=' + (cur.s / 1000).toFixed(1);
+garde('.vetude', () => (depOuvre.fait ? km_() : ''));
+garde('.lang', () => (vI >= 0 ? '#visite=' + (vI + 1) : depOuvre.fait ? `${km_()}&vue=${mode}&sens=${DIR}` : ''));
+const lien = new URLSearchParams(location.hash.slice(1));
+if (VIS[lien.get('visite') - 1]) {
   depOuvre.fait = true;
-  const s = clamp(+lien[1] * 1000, 0, L);
-  voir(s);
-  history.replaceState(null, '', location.pathname);
+  visite(lien.get('visite') - 1);
+} else if (lien.get('km') > 0) {
+  depOuvre.fait = true;
+  if (lien.get('sens') === '-1') sens(-1, 2);
+  const c = lien.get('vue') === 'chase';
+  voir(clamp(+lien.get('km') * 1000, 0, L), c ? 1 : undefined, c ? 0 : undefined, 0, c ? 'chase' : 'heli');
 } else depOuvre();
+if (location.hash) history.replaceState(null, '', location.pathname);
 
 // ---------- qualité d'image : paliers [pixels par point, lissage, ombrage de contact, ombres] ; en automatique, monte et descend selon la cadence mesurée ----------
 const QN = [
@@ -6265,7 +6288,7 @@ const qSet = v => {
   setInterval(() => {
     if (!$('pset').hidden)
       $('qin').textContent =
-        `Image calculée : ${rn.domElement.width} × ${rn.domElement.height} pixels${qF ? `, ${fr(1000 / qF)} images/s` : ''}`;
+        trad`Image calculée : ${rn.domElement.width} × ${rn.domElement.height} pixels` + (qF ? trad`, ${fr(1000 / qF)} images/s` : '');
   }, 500);
 }
 // au repos (train arrêté, hors visite, aucun geste depuis 1,5 s), 10 images/s suffisent : l'appareil chauffe moins et la batterie dure plus

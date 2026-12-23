@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><base href="../../etude/"><title>Route map and study – Montréal–Ottawa high-speed rail</title>
+<meta name="description" content="Map, speeds and assumptions of the independent study of a 184 km Montréal–Ottawa high-speed line, the basis of the 3D simulator.">
+<link rel="canonical" href="https://prodpdm-senc.github.io/Alto-TGV/en/etude/"><link rel="alternate" hreflang="fr" href="https://prodpdm-senc.github.io/Alto-TGV/etude/"><link rel="alternate" hreflang="en" href="https://prodpdm-senc.github.io/Alto-TGV/en/etude/">
+<meta property="og:type" content="website"><meta property="og:locale" content="en_CA"><meta property="og:url" content="https://prodpdm-senc.github.io/Alto-TGV/en/etude/">
+<meta property="og:title" content="Route map and study – Montréal–Ottawa high-speed rail"><meta property="og:description" content="Map, speeds and assumptions of an independent study, the basis of the 3D simulator."><meta property="og:image" content="https://prodpdm-senc.github.io/Alto-TGV/apercu.jpg">
+<meta name="theme-color" content="#12262c"><link rel="icon" href="../icone.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+@font-face { font-family: Overpass; font-weight: 100 900; font-display: swap; src: url(../lib/overpass-latin.woff2) format('woff2'); }
+:root { color-scheme: dark; --ink: #f6f4ee; --mute: #b9c2c4; --line: #ffffff2b; --acc: #ffd23f; --om: #7cc4ff; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: #12262c; color: var(--ink); font: 16px/1.5 Overpass, 'Segoe UI', sans-serif; }
+[hidden] { display: none !important; }
+header { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; padding: calc(10px + env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 10px max(18px, env(safe-area-inset-left)); background: #12262cf5; border-bottom: 1px solid var(--line); }
+h1 { font-size: 21px; line-height: 1.15; margin: 0 auto 0 0; }
+h2 { font-size: 20px; margin: 0 0 10px; }
+main { max-width: 1180px; margin: 0 auto; padding: 14px max(18px, env(safe-area-inset-right)) 60px max(18px, env(safe-area-inset-left)); }
+section { margin: 0 0 38px; }
+.intro { margin: 0 0 14px; color: var(--mute); max-width: 70ch; }
+a { color: var(--acc); }
+button, .go, #voir { font: inherit; font-weight: 600; min-height: 44px; padding: 8px 14px; border-radius: 9px; border: 1px solid var(--line); background: #ffffff14; color: var(--ink); cursor: pointer; }
+.go, #voir { display: inline-flex; align-items: center; flex: none; background: var(--acc); border-color: var(--acc); color: #12262c; text-decoration: none; }
+header .lang { display: grid; place-items: center; min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: 9px; color: var(--ink); font-weight: 600; text-decoration: none; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.barre { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.barre label { display: flex; gap: 7px; align-items: center; min-height: 44px; }
+input { accent-color: var(--acc); }
+#carte { position: relative; height: clamp(340px, 58vh, 640px); border-radius: 12px; overflow: hidden; background: #dfe3e0; color: #12262c; }
+#map { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#map text { font: 700 15px Overpass, sans-serif; fill: #12262c; stroke: #fff; stroke-width: 4px; paint-order: stroke; }
+.zoom { position: absolute; right: 10px; top: 10px; display: grid; gap: 6px; }
+.zoom button { background: #12262cee; width: 44px; padding: 0; font-size: 20px; }
+#ech, #osm { position: absolute; bottom: 8px; font-size: 13px; line-height: 1.3; background: #ffffffd9; padding: 3px 7px; border-radius: 6px; }
+#ech { left: 8px; }
+#ech i { display: block; height: 5px; border: 2px solid; border-top: 0; margin-bottom: 1px; }
+#osm { right: 8px; }
+#osm a { color: inherit; }
+#leg, #cle, #types { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; color: var(--mute); margin-top: 9px; }
+#leg span::before, #types span::before { content: ''; display: inline-block; width: 18px; height: 8px; border-radius: 3px; margin-right: 6px; background: var(--c); box-shadow: 0 0 0 1px #ffffff80; }
+#cle { margin: 0 0 4px; }
+#cle span::before { content: ''; display: inline-block; width: 22px; border-top: 3px solid var(--acc); margin: 0 6px 4px 0; }
+#cle .om::before { border-top: 3px dashed var(--om); }
+#lu { display: flex; align-items: center; gap: 14px; margin-top: 12px; padding: 10px 10px 10px 14px; border: 1px solid var(--line); border-radius: 12px; }
+#lu p { margin: 0 auto 0 0; }
+#lu b { font-size: 19px; }
+#prof { display: block; width: 100%; height: 250px; touch-action: pan-y; cursor: crosshair; }
+#prof text { font-size: 13px; fill: var(--mute); }
+#pos { width: 100%; height: 32px; margin: 0; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px 40px; align-items: start; }
+table { width: 100%; border-collapse: collapse; }
+td, th { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+#cmp td:last-child { text-align: right; font-weight: 600; white-space: nowrap; padding-right: 0; }
+#gares small { display: block; color: var(--mute); font-size: 15px; }
+th { color: var(--mute); font-weight: 600; font-size: 14px; }
+.large { overflow-x: auto; }
+.large table { min-width: 620px; }
+details { border-bottom: 1px solid var(--line); }
+summary { padding: 12px 0; font-weight: 600; cursor: pointer; }
+details p { max-width: 72ch; margin: 0 0 12px; }
+@media (max-width: 480px) { h1 { font-size: 18px; } .barre button { padding: 8px 10px; } #lu { align-items: flex-start; flex-direction: column; } #voir { width: 100%; justify-content: center; } }
+</style></head><body>
+<header><h1>Route map and study</h1><a class="lang" href="../etude/" lang="fr" hreflang="fr" id="langue" aria-label="Version française">FR</a><a class="go" id="sim" href="../en/">3D simulator</a></header>
+<main>
+<p class="intro">The study behind the simulator: a hypothetical route from Montréal to Ottawa, with one stop in Laval. Independent study, not affiliated with Alto or VIA Rail.</p>
+<section aria-label="Map">
+<div class="barre"><button data-v="tout">Full view</button><button data-v="mtl">Montréal</button><button data-v="lav">Laval</button><button data-v="ott">Ottawa</button><label><input type="checkbox" id="emp" checked> Study corridor</label></div>
+<div id="carte"><svg id="map" role="img" aria-label="Map of the route, coloured by permitted speed"></svg><div class="zoom"><button id="zi" aria-label="Zoom in">+</button><button id="zo" aria-label="Zoom out">−</button></div><div id="ech"></div><small id="osm">© contributors to <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></small></div>
+<div id="leg"></div>
+<div id="lu"><p aria-live="polite"><b id="lk"></b> <span id="lt"></span></p><a id="voir">See this spot in 3D</a></div>
+</section>
+<section><h2>Speed along the trip</h2>
+<div id="cle"><span class="ex">Express, non-stop</span><span class="om">Stopping train, calls at Laval</span></div>
+<svg id="prof" role="img" aria-label="Train speed in km/h by distance from Montréal"></svg>
+<input type="range" id="pos" min="0" max="184" step="0.1" value="54" aria-label="Position along the line, in kilometres">
+<div id="types"></div></section>
+<section><h2>By the numbers</h2><div class="cols"><table id="cmp"></table><table id="gares"></table></div></section>
+<section class="plis"><h2>Method and assumptions</h2>
+<details><summary>What this study is, and is not</summary><p>This is a working assumption, not an Alto document. It supports no conclusion about any particular piece of land or property: the centreline was drawn by hand, then smoothed, and lot boundaries are not taken into account. That is why the map limits zoom away from the stations.</p><p>Travel times come from a simplified calculation that ignores grades. The simulator, which includes them, agrees to within 0.2 min.</p></details>
+<details><summary>Three starting assumptions</summary><p><b>Montréal:</b> the terminus is at Peel Basin. The train reaches Central Station on the existing tracks, does not stop there, then enters a tunnel.</p><p><b>Tunnel:</b> 150 km/h, the speed mentioned in Alto’s preliminary market notice.</p><p><b>Laval:</b> the train surfaces in the median of Highway 15, west of Place Bell. The station is modelled on Aix-en-Provence TGV: 4 tracks and two 400 m platforms, with express trains passing at 200 km/h.</p></details>
+<details><summary>The route</summary><p>The line follows the medians of highways 15, 440 and 13 in Laval, then heads for Mirabel, the Ottawa River and Eastern Ontario. It joins the VIA Rail track (Alexandria Subdivision) for the last 3 kilometres. The geometry of that connection is an assumption.</p><p>Tightest curves in Laval, measured from the station:</p><table id="courbes"></table></details>
+<details><summary>Speeds and rolling stock</summary><p>The method is that of the Route Design Workbench tool (alto.borkbork.ca). The radius of each curve sets a limit: 320 km/h from 6,000 m, 300 km/h from 3,500 m, 120 km/h at about 600 m. The train runs 20 km/h below the limit, except on three sections: the Laval station area (200 km/h), 2.9 km before Highway 640 (280 km/h) and 4.8 km east of Ottawa (320 km/h).</p><p>TGV M-type trainset: 510 t loaded, 7.4 MW at the wheel rim, 270 kN starting effort, 0.5 m/s² braking. It reaches 300 km/h in about 7 minutes and 24 km. ETCS Level 2 signalling.</p></details>
+<details><summary>If the assumptions change</summary><div class="large"><table id="sens"></table></div><p>“Smoothing” and “minimum radius” refer to the curve drawn in Laval.</p></details>
+<details><summary>Sources</summary><p>Base map, existing tracks and VIA limits: © OpenStreetMap contributors (ODbL). Roads: National Road Network, Statistics Canada. Terrain: Natural Resources Canada. Tunnel and operating speeds: Alto’s preliminary market notice.</p></details>
+</section></main>
+<noscript>This page needs JavaScript.</noscript>
+<script src="etude.js?v=bf4cf696"></script>
+</body></html>
