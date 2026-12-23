@@ -19,7 +19,7 @@ const classe = v => Math.max(0, CLASSES.findIndex(c => v <= c[0]));
 (async () => {
   let D;
   try {
-    const r = await fetch('donnees.json?v=49461004');
+    const r = await fetch('donnees.json?v=4840c2d8');
     if (!r.ok) throw Error(r.status);
     D = await r.json();
   } catch (e) {

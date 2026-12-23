@@ -15,7 +15,7 @@ function panne(t) {
   if (!$('panne')) document.body.append(d);
 }
 // données : numéro de version (cache du navigateur) et deux nouvelles tentatives si le réseau flanche
-const VDON = '1b72387e';
+const VDON = 'f09a4112';
 async function charge(u, n = 2) {
   try {
     const r = await fetch(u + '?v=' + VDON);
@@ -114,33 +114,33 @@ const ARRETS = [
       'La gare de Laval tient dans le terre-plein de l’autoroute 15. Chaque chaussée s’écarte d’environ 2 m pour lui faire place.',
   },
   {
-    s: 49790,
+    s: 49775,
     zoom: 0.5,
     haut: 0.2,
     titre: 'Relier les champs coupés en deux',
     texte:
-      'À Mirabel, la voie sépare des champs. Un pont agricole laisse passer la machinerie, et des chemins le long de la voie y mènent.',
+      'À Mirabel, le tracé suit les limites de champs quand la courbe le permet. Là où il coupe un champ, un pont agricole laisse passer la machinerie.',
     verif: { passage: 'p' },
   },
   {
-    s: 54240,
+    s: 54225,
     zoom: 0.36,
     haut: 0.05,
     titre: 'Un boviduc sous la voie',
     texte:
-      'Quand le remblai est assez haut, le passage se fait en dessous. Celui-ci mesure 4 m de large et 4,1 m de haut, pour les animaux et la petite machinerie.',
-    verif: { passage: 'b', l: 4, h: 4.1 },
+      'Quand le remblai est assez haut, le passage se fait en dessous. Celui-ci mesure 5 m de large et 4,5 m de haut, pour les animaux et une partie de la machinerie.',
+    verif: { passage: 'b', l: 5, h: 4.5 },
   },
   {
     s: 75300,
     zoom: 1.2,
     haut: 0.1,
     titre: 'Traverser l’Outaouais',
-    texte: 'Deux viaducs, de 1 050 m et 650 m, franchissent la rivière des Outaouais et ses abords, puis la ligne entre en Ontario.',
-    verif: { viaducKm: 0.65 },
+    texte: 'Un viaduc de 2 km franchit la rivière des Outaouais et ses abords, puis la ligne entre en Ontario.',
+    verif: { viaducKm: 2 },
   },
   {
-    s: 123140,
+    s: 123175,
     zoom: 0.8,
     haut: 0.2,
     titre: 'La plaine de l’Est ontarien',
@@ -441,44 +441,59 @@ const U = {
 };
 const NS = `float h(vec2 p){p=mod(p,1021.);p=fract(p*vec2(.1031,.1130));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}`;
-const terrM = new T3.MeshLambertMaterial({ color: 0xffffff, side: T3.DoubleSide });
-terrM.onBeforeCompile = q => {
-  Object.assign(q.uniforms, U);
-  q.vertexShader = q.vertexShader
-    .replace(
-      '#include <common>',
-      '#include <common>\nattribute vec2 wp;attribute float near;varying vec2 vw;varying float vnr;varying vec3 vwp;',
-    )
-    .replace(
-      '#include <begin_vertex>',
-      '#include <begin_vertex>\nvw=wp;vnr=near;vwp=(modelMatrix*vec4(position,1.)).xyz;',
-    );
-  q.fragmentShader =
-    'precision highp float;\n' +
-    q.fragmentShader
+// terrain ; avec { tH, tK } : photo aérienne et cultures du tronçon (ride/champs.py)
+const mkTerr = ch => {
+  const mt = new T3.MeshLambertMaterial({ color: 0xffffff, side: T3.DoubleSide });
+  if (ch) mt.defines = { CHAMP: 1 };
+  mt.onBeforeCompile = q => {
+    Object.assign(q.uniforms, U, ch);
+    q.vertexShader = q.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform sampler2D tC,tM;uniform samplerCube tE;uniform vec3 sd,sc,ac,sky;uniform vec2 lo;uniform float win;varying vec2 vw;varying float vnr;varying vec3 vwp;float gW;\n' +
-          NS,
+        '#include <common>\nattribute vec2 wp;attribute float near;varying vec2 vw;varying float vnr;varying vec3 vwp;\n#ifdef CHAMP\nattribute vec3 uh;varying vec3 vh;\n#endif\n',
       )
       .replace(
-        '#include <map_fragment>',
-        `
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvw=wp;vnr=near;vwp=(modelMatrix*vec4(position,1.)).xyz;\n#ifdef CHAMP\nvh=uh;\n#endif\n',
+      );
+    q.fragmentShader =
+      'precision highp float;\n' +
+      q.fragmentShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nuniform sampler2D tC,tM;uniform samplerCube tE;uniform vec3 sd,sc,ac,sky;uniform vec2 lo;uniform float win;varying vec2 vw;varying float vnr;varying vec3 vwp;float gW;\n#ifdef CHAMP\nuniform sampler2D tH,tK;varying vec3 vh;\n#endif\n' +
+            NS,
+        )
+        .replace(
+          '#include <map_fragment>',
+          `
 vec2 w=vw;float D=length(vwp),d1=smoothstep(700.,40.,D),d2=smoothstep(140.,8.,D);vec2 jt=(vec2(ns(w*.16),ns(w*.16+41.))-.5)*9.+(vec2(ns(w*.7),ns(w*.7+13.))-.5)*4.;
-vec2 uv=(w+jt*smoothstep(3000.,300.,D)-lo)/20480.;vec3 k=pow(texture2D(tC,uv).rgb,vec3(1.43));vec4 mk=texture2D(tM,uv);float lum=dot(k,vec3(.3,.6,.1));k=max(mix(vec3(lum),k*vec3(.93,1.,1.04),mix(.72,1.05,mk.g))-.006,0.)*.52;
+vec2 uv=(w+jt*smoothstep(3000.,300.,D)-lo)/20480.;vec3 k=pow(texture2D(tC,uv).rgb,vec3(1.43));float cx=0.;
+#ifdef CHAMP
+cx=smoothstep(.0,.09,min(vh.x,1.-vh.x));k=mix(k,pow(texture2D(tH,vh.xy).rgb,vec3(1.43)),cx);
+#endif
+vec4 mk=texture2D(tM,uv);float lum=dot(k,vec3(.3,.6,.1));k=max(mix(vec3(lum),k*vec3(.93,1.,1.04),mix(.72,1.05,mk.g))-.006,0.)*.52;
 float wa=smoothstep(.45,.6,mk.r),fo=mk.g,bu=mk.b;gW=wa;float a=ns(w*.05),b=ns(w*.9),c=ns(w*4.3);
-float open_=(1.-fo)*(1.-bu)*(1.-wa);k*=1.+d1*((b-.5)*.34+(a-.5)*.16)+d2*(c-.5)*.5;
+float open_=(1.-fo)*(1.-bu)*(1.-wa);k*=1.+d1*((b-.5)*.34+(a-.5)*.16)*(1.-.6*cx)+d2*(c-.5)*.5;
 k=mix(k,k*vec3(.80,.86,.74),open_*d2*smoothstep(.55,.8,ns(w*2.1+7.)));k=mix(k,k*(.55+.5*b),fo*d1*.6);
 if(win>.5){vec3 sn=vec3(.74,.79,.86)*(.94+.1*a+.05*b*d1);vec3 fl=mix(sn,vec3(.20,.21,.2)+k*.4,.62);k=mix(sn,fl,fo);k=mix(k,mix(vec3(lum*.8+.12),sn,.5),bu*.8);k=mix(k,vec3(.60,.67,.74),wa);}
 float eg=smoothstep(.25,.75,vnr+(b-.5)*.5)*(1.-wa);if(eg>0.)k=mix(k,win>.5?vec3(.7,.75,.82):mix(vec3(.16,.17,.075),vec3(.24,.21,.15),b)*(.8+.5*c*d2+.2*a),.85*eg);
-k*=1.+d1*open_*.10*sin(dot(w,vec2(.62,.78))*2.4+a*3.);diffuseColor.rgb=k;`,
-      )
-      .replace(
-        '#include <opaque_fragment>',
-        `if(gW>.5&&win<.5){vec3 vd=normalize(vwp);float dd=length(vwp);vec2 q1=vw*.22,q2=vw*.85,q3=vw*.045;float at_=1./(1.+dd*.0016);vec3 nn=normalize(vec3((ns(q1)-.5)*.10+(ns(q2)-.5)*.08*at_+(ns(q3)-.5)*.05,1.,(ns(q1+9.)-.5)*.10+(ns(q2+5.)-.5)*.08*at_+(ns(q3+4.)-.5)*.05));vec3 rr=reflect(vd,nn);rr.y=abs(rr.y)+.01;float fr=.03+.97*pow(1.-max(dot(-vd,nn),0.),5.);vec3 deep=mix(vec3(.010,.024,.026),vec3(.020,.036,.034),ns(vw*.004))*(sc*max(sd.y,0.)*1.6+ac*2.);outgoingLight=mix(deep,textureCube(tE,rr).rgb,clamp(fr,0.,.92))+sc*pow(max(dot(rr,sd),0.),420.)*9.;}
+
+#ifdef CHAMP
+if(abs(vh.z)<398.){vec4 cu=texture2D(tK,vec2(vh.z/800.+.5,vh.y));float ty=floor(cu.r*255.+.5);if(ty>.5&&win<.5){float an=cu.g*255./180.*3.14159265,p=dot(w,vec2(-sin(an),cos(an)))/(ty<2.5?.76:ty<3.5?6.:.38),fw=length(vec2(dFdx(p),dFdy(p)))*1.3;float ra=smoothstep(17.,25.,abs(vh.z))*(1.-smoothstep(.12,.42,fw))*(1.-smoothstep(.1,.4,eg));float r=.5+.5*cos(p*6.2831853);
+k*=1.+ra*(ty>2.5&&ty<3.5?.08:.34)*(r-.5);if(ty<2.5||ty>3.5)k=mix(k,k*vec3(1.45,1.30,.98)+.012,ra*r*smoothstep(.42,.62,c*.6+b*.4)*.6);}}
+#endif
+diffuseColor.rgb=k;`,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `if(gW>.5&&win<.5){vec3 vd=normalize(vwp);float dd=length(vwp);vec2 q1=vw*.22,q2=vw*.85,q3=vw*.045;float at_=1./(1.+dd*.0016);vec3 nn=normalize(vec3((ns(q1)-.5)*.10+(ns(q2)-.5)*.08*at_+(ns(q3)-.5)*.05,1.,(ns(q1+9.)-.5)*.10+(ns(q2+5.)-.5)*.08*at_+(ns(q3+4.)-.5)*.05));vec3 rr=reflect(vd,nn);rr.y=abs(rr.y)+.01;float fr=.03+.97*pow(1.-max(dot(-vd,nn),0.),5.);vec3 deep=mix(vec3(.010,.024,.026),vec3(.020,.036,.034),ns(vw*.004))*(sc*max(sd.y,0.)*1.6+ac*2.);outgoingLight=mix(deep,textureCube(tE,rr).rgb,clamp(fr,0.,.92))+sc*pow(max(dot(rr,sd),0.),420.)*9.;}
 #include <opaque_fragment>`,
-      );
+        );
+  };
+  return mt;
 };
+const terrM = mkTerr();
 {
   const f = T3.ShaderLib.lambert,
     g = T3.ShaderLib.basic;
@@ -572,13 +587,39 @@ function lz(M, k, f) {
 }
 const needB = c => lz(BD, (c / 40) | 0, async () => (await charge(`pk/b${(c / 40) | 0}.json`)).json()),
   needC = q => lz(CD, q, async () => pixels(await (await charge(`pk/c${q}.png`)).blob(), 1));
+// sol agricole : une photo par tronçon de 500 m, cultures par 20 km
+const HD = new Map(),
+  KD = new Map(),
+  hk = c => (season === 0 ? 'e' : 'a') + c,
+  needH = c =>
+    c < 44 || c >= 360
+      ? null
+      : lz(HD, hk(c), async () =>
+          createImageBitmap(await (await charge(`pk/h${hk(c)}.jpg`)).blob(), {
+            colorSpaceConversion: 'none',
+            premultiplyAlpha: 'none',
+          }),
+        ),
+  needK = c =>
+    c < 44 || c >= 360
+      ? null
+      : lz(KD, (c / 40) | 0, async () => pixels(await (await charge(`pk/k${(c / 40) | 0}.png`)).blob(), 3));
+// culture en (s, décalage) : [type, sens des rangs en degrés, numéro du champ] ; 1 maïs, 2 soya, 3 foin, 4 céréale, 5 légumes et petits fruits
+const cult = (s, o) => {
+  const c = (s / CL) | 0,
+    D = KD.get((c / 40) | 0),
+    i = ((o + 400) / 4) | 0;
+  if (!D || !D.d || o < -400 || i > 199) return [0, 0, 0];
+  const k = (((s - ((c / 40) | 0) * 20000) / 4) | 0) * 200 + i;
+  return [D.d[k * 3], D.d[k * 3 + 1], D.d[k * 3 + 2]];
+};
 const cq = c => {
   const a = ((c * CL) / 8) | 0,
     b = Math.min((((c + 1) * CL) / 8) | 0, Math.floor(((N - 1) * 25) / 8) - 1);
   return [(a / 2500) | 0, (b / 2500) | 0];
 };
 function ready(c) {
-  const v = [needB(c), ...cq(c).map(needC)];
+  const v = [needB(c), needH(c), needK(c), ...cq(c).map(needC)];
   return v.every(x => !(x instanceof Promise)) ? true : Promise.all(v);
 }
 
@@ -1390,6 +1431,41 @@ function spr(kind) {
   t.anisotropy = 4;
   return t;
 }
+function maisT(F, ep) {
+  const t = tex(512, 256, (g, w, h) => {
+    for (let i = 0; i < 230; i++) {
+      const x = rnd() * w,
+        t0 = h * (0.03 + 0.2 * rnd()),
+        k = i / 230;
+      g.strokeStyle = g.fillStyle = F[(rnd() * 4) | 0];
+      g.globalAlpha = 1;
+      g.filter = `brightness(${(0.45 + 0.6 * k).toFixed(2)})`;
+      for (const X of [x - w, x, x + w]) {
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(X, h);
+        g.lineTo(X, t0);
+        g.stroke();
+        for (let l = 0; l < 8; l++) {
+          const y = t0 + 14 + ((h - t0 - 14) * l) / 8,
+            d = ((l + i) % 2 ? 1 : -1) * (16 + ((i * 7 + l * 5) % 15));
+          g.lineWidth = 5;
+          g.beginPath();
+          g.moveTo(X, y + 10);
+          g.quadraticCurveTo(X + d * 0.6, y - 16, X + d, y + 9);
+          g.stroke();
+        }
+      }
+      g.strokeStyle = ep;
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(x, t0);
+      g.lineTo(x + 2, t0 - 9);
+      g.stroke();
+    }
+  });
+  return t;
+}
 const herbT = (() => {
     const c = document.createElement('canvas');
     c.width = 256;
@@ -1454,6 +1530,17 @@ const m = {
   con2: lam(0xffffff, { map: TS.con, alphaTest: 0.42, side: T3.DoubleSide }),
   herb: lam(0xffffff, { map: herbT, alphaTest: 0.35, side: T3.DoubleSide }),
   chem: lam(0x857a66, { side: T3.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }),
+  maisE: lam(0xffffff, {
+    map: maisT(['#3f6b2a', '#4f7d33', '#2f5522', '#6a8f3d'], '#c9b26a'),
+    alphaTest: 0.4,
+    side: T3.DoubleSide,
+  }),
+  maisA: lam(0xffffff, {
+    map: maisT(['#b59a62', '#a3854e', '#c7ae78', '#8b7244'], '#7d5f3a'),
+    alphaTest: 0.4,
+    side: T3.DoubleSide,
+  }),
+  balle: lam(0xc2a765),
   noir: bas(0x141515),
   betail: lam(0xffffff),
   fen: lam(0xffffff, { map: fenT, transparent: true, alphaTest: 0.12, side: T3.DoubleSide }),
@@ -1508,6 +1595,69 @@ for (const k of ['tree', 'con2', 'herb'])
       'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;float faceDirection=1.;',
     );
   };
+// maïs : uv.x négatif = dessus du champ (sens des rangs en degrés), sinon lisière avec la texture de tiges
+for (const [k, a, b] of [
+  ['maisE', '.045,.085,.022', '.12,.17,.05'],
+  ['maisA', '.20,.145,.07', '.42,.32,.17'],
+]) {
+  m[k].customProgramCacheKey = () => k; // sinon three.js réutilise le programme de l'autre saison
+  m[k].onBeforeCompile = q => {
+    q.vertexShader = q.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vl;varying float vr;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvl=position;vr=uv.x;');
+    q.fragmentShader =
+      'precision highp float;\n' +
+      q.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vl;varying float vr;' + NS)
+        .replace(
+          '#include <map_fragment>',
+          `if(vr<-.5){float an=(-vr-1.)/180.*3.14159265;vec2 w=vec2(vl.x,-vl.z),r=vec2(cos(an),sin(an));float p=dot(w,vec2(-r.y,r.x))/.76,l=dot(w,r),fw=fwidth(p);vec2 n=vec2(p,l)+900.;float t=ns(vec2(n.x*2.,n.y*3.)),g=ns(w*.06+50.),f=smoothstep(.2,.7,fw);float ro=mix(smoothstep(-.35,.75,cos(p*6.2831853)+(t-.5)*1.5),.62,f);diffuseColor.rgb=mix(vec3(${a})*.45,mix(vec3(${a}),vec3(${b}),mix(t,.5,f)),ro)*(.82+.36*g);}
+else{\n#include <map_fragment>\n}`,
+        )
+        .replace(
+          '#include <normal_fragment_begin>',
+          'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;float faceDirection=1.;',
+        )
+        .replace('#include <alphatest_fragment>', 'if(vr>-.5&&diffuseColor.a<.4)discard;');
+  };
+}
+// talus gazonnés et chemins de terre : grain et ornières calculés, sans image à charger
+const sol_ = (mt, at_, corps) => {
+  mt.customProgramCacheKey = () => corps;
+  mt.onBeforeCompile = q => {
+    q.uniforms.win = U.win;
+    q.vertexShader = q.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vl;' + (at_ ? 'attribute float aU;varying float vu;' : ''),
+      )
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvl=position;' + (at_ ? 'vu=aU;' : ''));
+    q.fragmentShader =
+      'precision highp float;\n' +
+      q.fragmentShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nuniform float win;varying vec3 vl;' + (at_ ? 'varying float vu;' : '') + NS,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+vec2 w=vl.xz+400.;float D=length(vViewPosition),pr=smoothstep(160.,10.,D),a=ns(w*.09),b=ns(w*.8),c=ns(w*5.);vec3 k=diffuseColor.rgb;
+${corps}
+diffuseColor.rgb=k;`,
+        );
+  };
+};
+sol_(
+  m.bank,
+  0,
+  `float he=1.-smoothstep(.20,.26,k.g);if(he>0.){vec3 v=mix(k*vec3(.80,1.02,.82),k*vec3(1.30,1.12,1.05),smoothstep(.3,.75,a*.6+b*.4));k=mix(k,v*(.78+.44*b+pr*(c-.5)*.6),he);}else k*=.90+.12*a+.08*b;`,
+);
+sol_(
+  m.chem,
+  1,
+  `float r=min(abs(vu-.24),abs(vu-.76)),bo=min(vu,1.-vu);float og=1.-smoothstep(.09,.17,r+(b-.5)*.05);float he=max(1.-smoothstep(.02,.09,bo+(b-.5)*.06),(1.-og)*smoothstep(.35,.7,b*.7+a*.3)*smoothstep(260.,60.,D));k*=mix(.80,1.06,og)*(.88+.2*a+pr*(c-.5)*.35);k=mix(k,vec3(.105,.115,.05)*(.75+.5*c),he*.8);if(win>.5)k=mix(vec3(.72,.77,.84)*(.92+.12*b),k*.6+.22,og*.45*smoothstep(.2,.7,b));`,
+);
 m.bld.onBeforeCompile = q => {
   q.uniforms.tE = U.tE;
   q.uniforms.night = U.night;
@@ -1650,6 +1800,7 @@ const mkTr = cap => {
     g.translate(0, 0.5, 0);
     return g;
   })(),
+  gBal = new T3.CylinderGeometry(0.75, 0.75, 1.25, 14).rotateZ(Math.PI / 2),
   gCap = (() => {
     const h = new T3.Shape();
     h.moveTo(-1.75, 0);
@@ -1800,7 +1951,46 @@ function build(ci) {
   tg.computeVertexNormals();
   const tn = tg.attributes.normal;
   for (let i = 0; i < tn.count; i++) if (tn.getY(i) < 0) tn.setXYZ(i, -tn.getX(i), -tn.getY(i), -tn.getZ(i));
-  const tm = add(tg, terrM);
+  // photo aérienne et cultures : mêmes nœuds que KN dans ride/champs.py
+  const hB = HD.get(hk(ci)),
+    kB = KD.get((ci / 40) | 0);
+  let tM_ = terrM;
+  if (hB && hB.width && kB && kB.d) {
+    const KN = [0, 230, 400, 550, 750],
+      KP = [0, 230, 358, 440, 512],
+      uh = new Float32Array((R2 + 1) * K * 3);
+    for (let i = 0; i <= R2; i++)
+      for (let j = 0; j < K; j++) {
+        const o = Math.min(Math.abs(OO[j]), 750),
+          q = (i * K + j) * 3;
+        let k = 0;
+        while (k < 3 && KN[k + 1] < o) k++;
+        uh[q] = 0.5 + (Math.sign(OO[j]) * mix(KP[k], KP[k + 1], (o - KN[k]) / (KN[k + 1] - KN[k]))) / 1024;
+        uh[q + 1] = (0.5 + (511 * i) / R2) / 512;
+        uh[q + 2] = OO[j];
+      }
+    tg.setAttribute('uh', new T3.BufferAttribute(uh, 3));
+    const t = new T3.Texture(hB),
+      n = Math.round((s1 - s0) / 4),
+      a0 = Math.round((s0 % 20000) / 4) * 600,
+      kd = new Uint8Array(200 * n * 4);
+    for (let i = 0; i < 200 * n; i++) for (let c = 0; c < 3; c++) kd[i * 4 + c] = kB.d[a0 + i * 3 + c];
+    t.flipY = false;
+    t.anisotropy = 8;
+    t.needsUpdate = true;
+    const tk_ = new T3.DataTexture(kd, 200, n, T3.RGBAFormat, T3.UnsignedByteType);
+    tk_.needsUpdate = true;
+    tM_ = mkTerr({ tH: { value: t }, tK: { value: tk_ } });
+    const cle = hk(ci);
+    g.userData.ch = () => {
+      t.dispose();
+      tk_.dispose();
+      tM_.dispose();
+      hB.close();
+      HD.delete(cle);
+    };
+  }
+  const tm = add(tg, tM_);
   tm.frustumCulled = false;
   tm.receiveShadow = true;
   const hat = (s, off) => {
@@ -2042,7 +2232,7 @@ function build(ci) {
       }
       bx.push(k, k + 1, k + 2, k, k + 2, k + 3);
     },
-    gc = season === 2 ? [0.62, 0.66, 0.7] : season === 1 ? [0.125, 0.115, 0.052] : [0.072, 0.098, 0.038],
+    gc = season === 2 ? [0.62, 0.66, 0.7] : season === 1 ? [0.092, 0.102, 0.042] : [0.072, 0.098, 0.038],
     cc = [0.55, 0.53, 0.49];
   for (const [q, a, b] of pr_) {
     rH(q, a, b);
@@ -2270,6 +2460,102 @@ function build(ci) {
       );
     if (q) q.castShadow = true;
   }
+  // cultures debout : maïs (2,3 m) en été, et champs non récoltés en automne ; balles de foin
+  if (tM_ !== terrM && season !== 2) {
+    const C0 = -400,
+      nS = Math.round((s1 - s0) / 4),
+      M = new Uint8Array((nS + 2) * 202),
+      at_ = (i, j) => (i + 1) * 202 + j + 1,
+      P = [],
+      Uv = [],
+      I = [],
+      H_ = 2.3,
+      bal = [];
+    for (let i = 0; i < nS; i++)
+      for (let j = 0; j < 200; j++) {
+        const s = s0 + i * 4 + 2,
+          o = C0 + j * 4 + 2,
+          [ty, an, id] = cult(s, o);
+        if (Math.abs(o) < 31 || (ty !== 1 && ty !== 3) || repli(s, o)) continue;
+        const a = at(s, o);
+        if (cell.has(ck(a.x, a.y))) continue;
+        if (ty === 1 && (season === 0 || id % 5 < 3)) M[at_(i, j)] = 1 + an;
+        else if (ty === 3 && id % 3 === 0 && rd() < 0.006) bal.push([s, o, an]);
+      }
+    // les coins de cases glissent de 1 m pour adoucir les lisières en biais
+    const gl = (i, j) => {
+        if (i <= 0 || i >= nS) return [0, 0];
+        const c = [M[at_(i - 1, j - 1)], M[at_(i - 1, j)], M[at_(i, j - 1)], M[at_(i, j)]].map(q => (q ? 1 : 0)),
+          n = c[0] + c[1] + c[2] + c[3];
+        if (n !== 1 && n !== 3) return [0, 0];
+        const k = c.indexOf(n === 1 ? 1 : 0);
+        return [k > 1 ? 1 : -1, k & 1 ? 1 : -1];
+      },
+      v = (i, j, h, u, w) => {
+        const [gi, gj] = gl(i, j),
+          s = clamp(s0 + i * 4 + gi, s0, s1 - 0.01),
+          o = C0 + j * 4 + gj,
+          a = at(s, o);
+        P.push(a.x - org.x, hat(s, o) + h - org.z, -(a.y - org.y));
+        Uv.push(u, w);
+        return P.length / 3 - 1;
+      },
+      Q = (a, b, c, d) => I.push(a, b, c, a, c, d);
+    // dessus, en blocs de 16 m quand c'est plein
+    for (let i = 0; i < nS; i += 4)
+      for (let j = 0; j < 200; j += 4) {
+        let k = 0;
+        const m1 = Math.min(4, nS - i);
+        for (let a = 0; a < m1; a++) for (let b = 0; b < 4; b++) if (M[at_(i + a, j + b)]) k++;
+        if (!k) continue;
+        const sq = (a, b, n, w) => {
+          const r = -(M[at_(a, b)] || 1);
+          Q(
+            v(a, b, H_ - 0.25, r, 0),
+            v(a + n, b, H_ - 0.25, r, 0),
+            v(a + n, b + w, H_ - 0.25, r, 0),
+            v(a, b + w, H_ - 0.25, r, 0),
+          );
+        };
+        if (k === 4 * m1) sq(i, j, m1, 4);
+        else for (let a = 0; a < m1; a++) for (let b = 0; b < 4; b++) if (M[at_(i + a, j + b)]) sq(i + a, j + b, 1, 1);
+      }
+    // lisières
+    for (let i = 0; i < nS; i++)
+      for (let j = 0; j < 200; j++) {
+        if (!M[at_(i, j)]) continue;
+        const u = (i + j) % 2;
+        for (const [di, dj, a, b, c, d] of [
+          [-1, 0, 0, 0, 0, 1],
+          [1, 0, 1, 0, 1, 1],
+          [0, -1, 0, 0, 1, 0],
+          [0, 1, 0, 1, 1, 1],
+        ]) {
+          if (M[at_(i + di, j + dj)] || (di && (i + di < 0 || i + di >= nS))) continue;
+          Q(
+            v(i + a, j + b, -0.1, u, 0),
+            v(i + c, j + d, -0.1, u + 1, 0),
+            v(i + c, j + d, H_, u + 1, 1),
+            v(i + a, j + b, H_, u, 1),
+          );
+        }
+      }
+    if (I.length) {
+      const e = mkG(P, I);
+      e.setAttribute('uv', new T3.Float32BufferAttribute(Uv, 2));
+      const n = e.attributes.normal;
+      for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
+      const q = add(e, season === 0 ? m.maisE : m.maisA);
+      q.castShadow = true;
+    }
+    const q = inst(gBal, m.balle, bal.length, (i, d) => {
+      const b = bal[i];
+      put(d, b[0], b[1], hat(b[0], b[1]) + 0.72);
+      d.rotation.y = (b[2] * Math.PI) / 180 + b[0];
+      d.scale.set(1, 1, 1);
+    });
+    if (q) q.castShadow = q.receiveShadow = true;
+  }
   // clôture d'emprise et herbes hautes
   {
     const free = (s, o) => {
@@ -2314,7 +2600,7 @@ function build(ci) {
       add(q, m.fen).castShadow = false;
     }
     const hb = [];
-    for (let i = 0; i < 1500; i++) {
+    for (let i = 0; i < 2200; i++) {
       const s = s0 + rd() * (s1 - s0),
         o = (rd() < 0.5 ? -1 : 1) * (10.8 + 28 * Math.pow(rd(), 1.3)),
         c = (() => {
@@ -2322,13 +2608,13 @@ function build(ci) {
           return cls(a.x, a.y);
         })();
       if (!free(s, o) || (c === 4 && rd() < 0.75) || (c === 3 && Math.abs(o) > 19)) continue;
-      hb.push([s, o, 0.45 + rd() * 0.75, rd()]);
+      hb.push([s, o, 0.3 + rd() * 0.5, rd()]);
     }
     const HC_ =
       season === 0
         ? ['#6f9440', '#87a350', '#5d8238', '#a3a75a']
         : season === 1
-          ? ['#a89a55', '#8f8f48', '#b7a062', '#7a8443']
+          ? ['#a3966a', '#8c8658', '#b3a071', '#77784c']
           : ['#c9b78e', '#b8a67e', '#d6c8a4', '#a5946e'];
     const q = inst(
       gTc,
@@ -2929,12 +3215,18 @@ function build(ci) {
   {
     for (const c of [1, 2]) {
       const sd = c === 1 ? -1 : 1;
-      runs(AG.ch, c, (A, B) =>
-        add(
-          strip(A, B, 6.25, s => [25, 28].map(o => [sd * o, gnd(s, sd * o) + 0.22])),
-          m.chem,
-        ),
-      );
+      runs(AG.ch, c, (A, B) => {
+        const e = strip(A, B, 6.25, s => [25, 28].map(o => [sd * o, gnd(s, sd * o) + 0.22])),
+          u = [0, 0, 1, 1, 0, 1];
+        e.setAttribute(
+          'aU',
+          new T3.BufferAttribute(
+            new Float32Array(e.attributes.position.count).map((_, i) => u[i % 6]),
+            1,
+          ),
+        );
+        add(e, m.chem);
+      });
     }
     const P = [],
       C = [],
@@ -3022,7 +3314,7 @@ function build(ci) {
                   [s + d * 30, sd * (o + 8)],
                   [s + d * 27, sd * (o + 8)],
                 );
-              piste([s, sd * (E + 8)], [s + d * 30, sd * (E + 8)], [s + d * 30, sd * (E + 11.5)], [s, sd * (E + 11.5)]);
+              piste([s, sd * (E + 8)], [s, sd * (E + 11.5)], [s + d * 30, sd * (E + 11.5)], [s + d * 30, sd * (E + 8)]);
             }
         }
       } else {
@@ -3089,6 +3381,13 @@ function build(ci) {
       const e = mkG(PC, IC),
         n = e.attributes.normal;
       for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
+      e.setAttribute(
+        'aU',
+        new T3.BufferAttribute(
+          new Float32Array(n.count).map((_, i) => ((i + 1) >> 1) & 1),
+          1,
+        ),
+      );
       add(e, m.chem);
     }
     if (cow.length) {
@@ -4731,6 +5030,7 @@ let tk = 0,
   ui = 0;
 const kill = g => {
   sc.remove(g);
+  if (g.userData.ch) g.userData.ch();
   g.traverse(o => {
     if (o.isInstancedMesh) o.dispose();
     else if (o.geometry && !o.isSprite) o.geometry.dispose();
@@ -5558,7 +5858,7 @@ if (AG.st) {
     nb = AG.p.filter(q => q.k === 'b').length,
     np = AG.p.length - nb;
   $('agt').textContent =
-    `La voie coupe des champs en deux sur ${fr(t.coupe, 1)} km, entre Mirabel et l’Est ontarien. ${nb} boviducs, ${np} ponts agricoles et ${fr(t.ch, 0)} km de chemins les relient. Un champ coupé est en moyenne à ${t.ap[0]} m d’un passage, contre ${t.av[0]} m avec les routes seules. La ligne occupe environ ${t.ha} ha de terres agricoles.`;
+    `La voie coupe des champs en deux sur ${fr(t.coupe, 1)} km, entre Mirabel et l’Est ontarien. ${nb} boviducs, ${np} ponts agricoles et ${fr(t.ch, 0)} km de chemins les relient. Un champ coupé est en moyenne à ${t.ap[0]} m d’un passage, contre ${t.av[0]} m avec les routes seules. La ligne occupe environ ${t.ha} ha de terres agricoles. Le tracé a été décalé de 147 m au plus pour suivre les limites de champs là où les courbes le permettent : environ un quart de terres séparées en moins.`;
   $('ags').textContent = `Voir les ${AG.p.length} passages agricoles`;
   $('agl').innerHTML = AG.p
     .map(
