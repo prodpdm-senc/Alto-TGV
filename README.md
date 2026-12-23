@@ -39,7 +39,7 @@ Site statique, sans compilation ni serveur.
 
 - Relief et hauteurs : LiDAR MNEHR, Ressources naturelles Canada ; Terrain Tiles (AWS) au loin
 - Routes : Réseau routier national, Statistique Canada (Licence du gouvernement ouvert – Canada)
-- Bâtiments : Canadian Building Footprints, Microsoft (ODbL)
+- Bâtiments : Canadian Building Footprints, Microsoft (ODbL) ; centre-ville de Montréal : volumes calculés à partir du LiDAR MNEHR à 1 m, façades illustratives
 - Détail des champs : photos aériennes, ministère des Ressources naturelles et des Forêts du Québec, 2018 (CC BY 4.0), et DRAPE 2019-2020, Licence du gouvernement ouvert – Ontario, modifiées
 - Cultures : parcelles déclarées 2026, La Financière agricole du Québec (CC BY 4.0) ; Inventaire annuel des cultures 2025, Agriculture et Agroalimentaire Canada (Licence du gouvernement ouvert – Canada)
 - Couleurs du sol : contient des données Copernicus Sentinel modifiées, 2025

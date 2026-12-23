@@ -27,7 +27,7 @@ function panne(t) {
   if (!$('panne')) document.body.append(d);
 }
 // données : numéro de version (cache du navigateur) et deux nouvelles tentatives si le réseau flanche
-const VDON = 'f09a4112';
+const VDON = 'ced06f43';
 async function charge(u, n = 2) {
   try {
     const r = await fetch(u + '?v=' + VDON);
@@ -95,7 +95,7 @@ const REG = {
   devers: { part: 0.7, max: 180, min: 20, variation: 60 },
   // distance en m, angle vers le bas en radians ; on peut reculer jusqu'à 3 fois la distance
   // Poursuite : aussi loin que Drone, mais derrière la rame ; angle de près, puis à pleine distance
-  poursuite: { distance: 430, pres: 0.17, angle: 0.3 },
+  poursuite: { distance: 430, pres: 0.17, angle: 0.3, ville: 0.5 },
   drone: { distance: 430, angle: 0.36 },
   // tunnel vu en coupe : durée de la montée (s), part d'opacité de la coupe (1 = ville effacée)
   tunnel: { montee: 2.5, distance: 225, angle: 0.78, sol: 0.86, batiments: 0.72 },
@@ -498,6 +498,8 @@ const U = {
   sc: { value: C('#fff') },
   ac: { value: C('#888') },
   win: { value: 0 },
+  tV: { value: null }, // sol du centre-ville (pk/vs.jpg)
+  vil: { value: 0 },
   lo: { value: new T3.Vector2(R.x0, R.y0) },
   sky: { value: C('#aac') },
   night: { value: 0 },
@@ -524,22 +526,23 @@ const mkTerr = ch => {
       q.fragmentShader
         .replace(
           '#include <common>',
-          '#include <common>\nuniform sampler2D tC,tM;uniform samplerCube tE;uniform vec3 sd,sc,ac,sky;uniform vec2 lo;uniform float win;varying vec2 vw;varying float vnr;varying vec3 vwp;float gW;\n#ifdef CHAMP\nuniform sampler2D tH,tK;varying vec3 vh;\n#endif\n' +
+          '#include <common>\nuniform sampler2D tC,tM,tV;uniform float vil;uniform samplerCube tE;uniform vec3 sd,sc,ac,sky;uniform vec2 lo;uniform float win;varying vec2 vw;varying float vnr;varying vec3 vwp;float gW;\n#ifdef CHAMP\nuniform sampler2D tH,tK;varying vec3 vh;\n#endif\n' +
             NS,
         )
         .replace(
           '#include <map_fragment>',
           `
 vec2 w=vw;float D=length(vwp),d1=smoothstep(700.,40.,D),d2=smoothstep(140.,8.,D);vec2 jt=(vec2(ns(w*.16),ns(w*.16+41.))-.5)*9.+(vec2(ns(w*.7),ns(w*.7+13.))-.5)*4.;
-vec2 uv=(w+jt*smoothstep(3000.,300.,D)-lo)/20480.;vec3 k=pow(texture2D(tC,uv).rgb,vec3(1.43));float cx=0.;
+vec2 uv=(w+jt*smoothstep(3000.,300.,D)-lo)/20480.;vec3 k=pow(texture2D(tC,uv).rgb,vec3(1.43));float cx=0.,ru=0.;
 #ifdef CHAMP
 cx=smoothstep(.0,.09,min(vh.x,1.-vh.x));k=mix(k,pow(texture2D(tH,vh.xy).rgb,vec3(1.43)),cx);
 #endif
+if(vil>.5){vec2 q=(w-vec2(79300.,-1700.))/2600.;vec2 b=smoothstep(vec2(0.),vec2(.06),q)*(1.-smoothstep(vec2(.94),vec2(1.),q));float f=b.x*b.y;if(f>0.){vec3 v=texture2D(tV,q).rgb;ru=f*smoothstep(-.008,.008,v.b-v.r);k=mix(k,pow(v,vec3(1.43)),f);cx=max(cx,f);}}
 vec4 mk=texture2D(tM,uv);float lum=dot(k,vec3(.3,.6,.1));k=max(mix(vec3(lum),k*vec3(.93,1.,1.04),mix(.72,1.05,mk.g))-.006,0.)*.52;
 float wa=smoothstep(.45,.6,mk.r),fo=mk.g,bu=mk.b;gW=wa;float a=ns(w*.05),b=ns(w*.9),c=ns(w*4.3);
 float open_=(1.-fo)*(1.-bu)*(1.-wa);k*=1.+d1*((b-.5)*.34+(a-.5)*.16)*(1.-.6*cx)+d2*(c-.5)*.5;
 k=mix(k,k*vec3(.80,.86,.74),open_*d2*smoothstep(.55,.8,ns(w*2.1+7.)));k=mix(k,k*(.55+.5*b),fo*d1*.6);
-if(win>.5){vec3 sn=vec3(.74,.79,.86)*(.94+.1*a+.05*b*d1);vec3 fl=mix(sn,vec3(.20,.21,.2)+k*.4,.62);k=mix(sn,fl,fo);k=mix(k,mix(vec3(lum*.8+.12),sn,.5),bu*.8);k=mix(k,vec3(.60,.67,.74),wa);}
+if(win>.5){vec3 sn=vec3(.74,.79,.86)*(.94+.1*a+.05*b*d1);vec3 fl=mix(sn,vec3(.20,.21,.2)+k*.4,.62);k=mix(sn,fl,fo);k=mix(k,mix(vec3(lum*.8+.12),sn,.5),bu*.8);k=mix(k,vec3(.60,.67,.74),wa);k=mix(k,vec3(.17,.175,.185)+.10*b,ru*.8);}
 float eg=smoothstep(.25,.75,vnr+(b-.5)*.5)*(1.-wa);if(eg>0.)k=mix(k,win>.5?vec3(.7,.75,.82):mix(vec3(.16,.17,.075),vec3(.24,.21,.15),b)*(.8+.5*c*d2+.2*a),.85*eg);
 
 #ifdef CHAMP
@@ -676,13 +679,52 @@ const cult = (s, o) => {
   const k = (((s - ((c / 40) | 0) * 20000) / 4) | 0) * 200 + i;
   return [D.d[k * 3], D.d[k * 3 + 1], D.d[k * 3 + 2]];
 };
+// centre-ville de Montréal : bâtiments à étages décalés tirés du LiDAR (ride/ville.py), pour les tronçons 0 à 9
+let VD = null,
+  solP = null,
+  solV = 0; // 0 : pas demandé, 1 : en cours, 2 : prêt
+const VDm = new Map(),
+  needV = c => (c < 10 ? lz(VDm, 0, async () => (VD = await (await charge('pk/v.json')).json())) : null),
+  // sol urbain : chargé près de Montréal, libéré après le km 9
+  solVille = s => {
+    if (s < 7000 && !solV) {
+      solV = 1;
+      solP = charge('pk/vs.jpg')
+        .then(r => r.blob())
+        .then(b =>
+          createImageBitmap(b, {
+            colorSpaceConversion: 'none',
+            premultiplyAlpha: 'none',
+          }),
+        )
+        .then(i => {
+          const t = new T3.Texture(i);
+          t.flipY = false;
+          t.anisotropy = 8;
+          t.needsUpdate = true;
+          U.tV.value = t;
+          U.vil.value = 1;
+          solV = 2;
+        })
+        .catch(() => (solV = 3));
+    } else if (s > 9000 && solV === 2) {
+      const t = U.tV.value;
+      U.vil.value = 0;
+      U.tV.value = null;
+      t.dispose();
+      t.image.close();
+      solV = 0;
+    }
+  },
+  dansV = (x, y) => VD && x > VD.b[0] && y > VD.b[1] && x < VD.b[2] && y < VD.b[3];
 const cq = c => {
   const a = ((c * CL) / 8) | 0,
     b = Math.min((((c + 1) * CL) / 8) | 0, Math.floor(((N - 1) * 25) / 8) - 1);
   return [(a / 2500) | 0, (b / 2500) | 0];
 };
 function ready(c) {
-  const v = [needB(c), needH(c), needK(c), ...cq(c).map(needC)];
+  if (c < 10) solVille(c * CL);
+  const v = [needB(c), needV(c), c < 10 && solV === 1 ? solP : null, needH(c), needK(c), ...cq(c).map(needC)];
   return v.every(x => !(x instanceof Promise)) ? true : Promise.all(v);
 }
 
@@ -1273,6 +1315,198 @@ const gA = (X, Y, s) => {
   return gnd(s2, (X - q.x) * q.hy - (Y - q.y) * q.hx);
 };
 
+// ---------- centre-ville : façades et volumes tirés du LiDAR ----------
+// types : 5 bureaux à trame de béton, 6 condos à balcons, 7 pierre et brique anciennes, 8 mur-rideau, 9 sans fenêtre, 10 toit, 11 Place Bonaventure
+// vf : x le long du mur (m), y hauteur (m), z type, w hauteur du sommet + graine
+const VILLE = `
+float sd=fract(vf.w),tp=floor(vf.w),y=vf.y,x=vf.x;vec2 px=max(fwidth(vf.xy),1e-4);float grn=ns(vf.xy*vec2(.5,.35)+sd*90.),fin=ns(vf.xy*2.7);
+if(t==10){vec2 q=vf.xy/vec2(2.2,7.);vec2 g=abs(fract(q)-.5),fg=max(fwidth(q),1e-4);float jo=(1.-smoothstep(.0,.03+fg.x,.5-g.x))*.10*(1.-smoothstep(.2,.8,fg.x));diffuseColor.rgb*=(.80+.26*ns(vf.xy*.12+sd*50.)+.16*ns(vf.xy*.9))*(1.-jo);}
+else if(t==11){float fx=fwidth(x),rb=smoothstep(.12,.3,abs(fract(x/1.6)-.5));diffuseColor.rgb*=mix(mix(.70,1.,rb),.86,smoothstep(.3,1.,fx))*(.9+.16*ns(vf.xy*vec2(.12,.05)+3.));float et=fract((y-6.)/9.);diffuseColor.rgb*=y>5.&&et<.09?.62:1.;}
+else if(t==9){float l=abs(fract(y/.35)-.5);diffuseColor.rgb*=(.88+.14*grn)*mix(.92,mix(.74,1.,smoothstep(.1,.3,l)),1.-smoothstep(.15,.6,px.y/.35));}
+else{
+vec2 sz=t==5?vec2(3.,3.7):t==6?vec2(4.6,3.):t==7?vec2(2.7,3.9):vec2(1.5,3.9);
+vec2 lo_=t==5?vec2(.16,.26):t==6?vec2(.08,.17):t==7?vec2(.27,.2):vec2(.045,.045),hi_=t==5?vec2(.84,.86):t==6?vec2(.92,.93):t==7?vec2(.73,.8):vec2(.955,.79);
+float rz=step(y,4.6)*step(12.,tp);if(rz>.5){sz=vec2(t==7?3.6:5.2,4.6);lo_=vec2(.07,.13);hi_=vec2(.93,.74);}
+float yy=rz>.5?y:(tp>12.?y-4.6:y);vec2 c=vec2(x,yy)/sz,f=fract(c),id=floor(c);vec2 fw=max(fwidth(vec2(x,y)/sz),1e-4);
+vec2 e=smoothstep(lo_-fw,lo_+fw,f)*(1.-smoothstep(hi_-fw,hi_+fw,f));float lx=smoothstep(.3,1.,fw.x),ly=smoothstep(.3,1.,fw.y);
+float wn=mix(e.x,hi_.x-lo_.x,lx)*mix(e.y,hi_.y-lo_.y,ly),hh=h(id+sd*17.);gh=hh;
+float haut_=smoothstep(tp-1.5-px.y,tp-1.5+px.y,y);wn*=1.-haut_;if(y<0.)wn=0.;
+vec3 mur=diffuseColor.rgb*(.90+.14*grn+.07*fin*(1.-smoothstep(.1,.5,px.x)));float net=1.-max(lx,ly);
+if(t==5){mur*=mix(1.,mix(.80,1.06,smoothstep(.10,.13,abs(f.x-.5)*-1.+.5)),0.);mur*=1.-.14*net*(1.-smoothstep(.0,.06,abs(f.y-.18)));}
+if(t==7){float jt=(1.-smoothstep(.0,.05,abs(fract(y/.45)-.5)*-1.+.5))*(1.-smoothstep(.1,.35,px.y/.45));mur*=1.-.10*jt;float li=smoothstep(.79,.80,f.y)*(1.-smoothstep(.87,.88,f.y))*step(.2,f.x)*step(f.x,.8);mur*=1.+.22*li*net;mur*=1.-.2*net*smoothstep(.15,.17,f.y)*(1.-smoothstep(.19,.2,f.y))*step(.24,f.x)*step(f.x,.76);}
+float bal=0.;if(t==6&&rz<.5){float col=mod(id.x+floor(sd*7.),3.);bal=step(col,.5)*(1.-haut_)*step(0.,y);float gd=smoothstep(.10,.12,f.y)*(1.-smoothstep(.42,.44,f.y));float dl=1.-smoothstep(.09-fw.y,.09+fw.y,f.y);mur=mix(mur,mix(vec3(.60),mur,.25),bal*mix(dl,.09,ly));wn*=1.-.35*bal*mix(gd,.3,ly);mur*=1.-.35*bal*(1.-dl)*(1.-ly);}
+if(t==8){float sp=smoothstep(.80,.82,f.y);mur*=mix(1.,.72,sp*(1.-ly));}
+if(rz>.5){float en=smoothstep(.76,.78,f.y)*(1.-smoothstep(.93,.95,f.y));mur=mix(mur,mix(mur*.5,vec3(h(vec2(id.x,sd)),h(vec2(sd,id.x+3.)),h(vec2(id.x+7.,sd)))*.35,step(.62,hh)),en*(1.-lx)*.85);}
+mur*=mix(1.,t==7?1.14:.90,haut_);mur*=.72+.28*smoothstep(0.,5.,y);
+vec3 gl=t==8?mix(diffuseColor.rgb*.42,vec3(.02,.03,.04),.35):vec3(.022,.028,.036);gl*=.75+.5*hh;
+if(t!=8&&rz<.5)gl=mix(gl,vec3(.20,.19,.17),step(.72,h(id.yx+sd*5.))*.55*net);
+gw=wn*(t==8?.95:t==6?.8:.7);diffuseColor.rgb=mix(mur,gl,wn*.96);
+float on=rz>.5?.75:mix(.27,step(t==6?.66:.74,h(id+sd*3.1)),max(net,.45));totalEmissiveRadiance+=mix(vec3(1.,.72,.38),vec3(.85,.92,1.),step(t==6?.95:.6,h(id.yx+sd)))*wn*night*on*(.10+.26*h(id.yx*1.7+sd));}
+`;
+// édifices reconnus : [x, y, type, couleur du mur]
+const REPERES = [
+  [80431, 694, 5, '#b9bdbd'],
+  [80670, 263, 5, '#b7a99a'],
+  [81006, 580, 8, '#3b3a38'],
+  [80374, 500, 5, '#c6c0b4'],
+  [80770, -65, 11, '#afa89b'],
+  [80404, 76, 5, '#a08a78'],
+];
+// passage de la voie dans un mur, au centre-ville : [début, fin] sur le mur (0 à 1), bas et haut de l'ouverture
+const trou = (a, c) => {
+  const w = p => {
+      let k = 0,
+        e = 1e12;
+      for (let i = 30; i < 84; i++) {
+        const d = (R.x[i] - p[0]) ** 2 + (R.y[i] - p[1]) ** 2;
+        if (d < e) ((e = d), (k = i));
+      }
+      const ex = p[0] - R.x[k],
+        ey = p[1] - R.y[k];
+      return [k * DS + ex * hx[k] + ey * hy[k], ex * hy[k] - ey * hx[k]];
+    },
+    [sa, oa] = w(a),
+    [sc_, oc] = w(c);
+  if (oa * oc > 0 || Math.abs(oc - oa) < 1) return;
+  const t = oa / (oa - oc),
+    s = mix(sa, sc_, t),
+    r = 5.8 / Math.abs(oc - oa);
+  if (s < TM || s > 2050) return;
+  const z = at(s).z;
+  return [Math.max(0, t - r), Math.min(1, t + r), z - 1.4, z + 7];
+};
+const villeG = (L_, org) => {
+  const p = [],
+    n = [],
+    cl = [],
+    fa = [],
+    ix = [],
+    lin = h => {
+      const c = C(h);
+      return [c.r, c.g, c.b];
+    },
+    PAL = {
+      2: ['#8d5f4d', '#7a5548', '#a08b78', '#b9b0a1', '#8d877e', '#a5745c'],
+      4: ['#c9c7c0', '#a9aaa8', '#8f9698', '#bdb4a5', '#9a6f5a'],
+      5: ['#c4bfb4', '#a8a49b', '#8c8780', '#b5a48e', '#d0cdc6', '#85756a'],
+      6: ['#55585b', '#d3d1cb', '#8a5a48', '#a89f92', '#6f7377', '#b9ada0', '#3f4347'],
+      7: ['#a49d90', '#8e8779', '#8a5644', '#9c6a52', '#b3a994', '#7d6f62'],
+      8: ['#7f98a3', '#5f7c88', '#93a5a8', '#4d6470', '#8c9aa0', '#6f8f94'],
+      9: ['#77787a', '#8d8c88', '#5f6265'],
+    },
+    TT = (
+      season === 2 ? ['#dfe6ec', '#d2dae1'] : ['#7d7c78', '#92908a', '#5a5a59', '#6d6963', '#a5a49f', '#64615d']
+    ).map(lin),
+    pt = (x, y, z, nx, ny, nz, c, u, v, t, w) => {
+      p.push(x - org.x, z - org.z, -(y - org.y));
+      n.push(nx, nz, -ny);
+      cl.push(c[0], c[1], c[2]);
+      fa.push(u, v, t, w);
+    };
+  for (const k in PAL) PAL[k] = PAL[k].map(lin);
+  for (const [bx, by, g_, , N_] of L_) {
+    const sd = ((bx * 7 + by * 13 + 9973) % 997) / 1010 + 0.005,
+      g0 = g_ / 10;
+    let H = 0,
+      A0 = 0;
+    const R_ = N_.map(([lo, hi, cs]) => {
+      H = Math.max(H, hi / 10);
+      return cs.map((c, k) => {
+        const q = [];
+        let a = 0;
+        for (let i = 0; i < c.length; i += 2) q.push([c[i] / 10, c[i + 1] / 10]);
+        for (let i = 0; i < q.length; i++) {
+          const u = q[i],
+            v = q[(i + 1) % q.length];
+          a += u[0] * v[1] - v[0] * u[1];
+        }
+        if (a > 0 === k > 0) q.reverse(); // contour antihoraire, trous horaires
+        if (!k && lo === 0) A0 += Math.abs(a / 2);
+        return q;
+      });
+    });
+    const vieux = (bx > 81250 && by > -460 && by < 360) || (bx > 81400 && by >= 360 && by < 900),
+      grif = bx > 80520 && bx < 81480 && by < -440 && by > -1400;
+    let ty = 2,
+      cW = null;
+    if (H > 75) ty = sd < 0.45 ? 8 : sd < 0.6 ? 6 : 5;
+    else if (H > 26) ty = grif ? 6 : vieux ? 7 : sd < 0.4 ? 5 : sd < 0.7 ? 6 : sd < 0.85 ? 8 : 7;
+    else if (A0 > 1500 && H < 14) ty = 4;
+    else if (vieux) ty = 7;
+    else if (H > 13) ty = grif ? (sd < 0.6 ? 6 : 7) : sd < 0.45 ? 7 : sd < 0.7 ? 5 : 2;
+    for (const [x, y, t, c] of REPERES)
+      if (Math.hypot(bx - x, by - y) < 62 && H > 40) {
+        ty = t;
+        cW = lin(c);
+      }
+    cW = cW || PAL[ty][((sd * 9973) | 0) % PAL[ty].length];
+    const cR = TT[((sd * 3331) | 0) % TT.length];
+    N_.forEach(([lo_, hi_], k) => {
+      const lo = lo_ / 10,
+        hi = hi_ / 10,
+        q0 = R_[k],
+        // dernier petit étage : local technique
+        tech = lo > 9 && hi - lo < 7.5 && hi > H - 9 && q0[0].length < 14 && k > 0,
+        t = tech ? 9 : ty,
+        c = tech ? PAL[9][((sd * 77) | 0) % 3] : cW,
+        w = Math.floor(hi) + 1 + sd,
+        par = tech ? 0 : 0.7;
+      for (const q of q0)
+        for (let i = 0; i < q.length; i++) {
+          const a = q[i],
+            b = q[(i + 1) % q.length],
+            dx = b[0] - a[0],
+            dy = b[1] - a[1],
+            l = Math.hypot(dx, dy);
+          if (l < 0.25) continue;
+          const ux = dx / l,
+            uy = dy / l,
+            u0 = (a[0] - bx) * ux + (a[1] - by) * uy + 500,
+            z0 = lo > 0 ? lo : -3,
+            pan = (t0, t1, b0, b1) => {
+              if (t1 - t0 < 0.001 || b1 - b0 < 0.1) return;
+              const K = p.length / 3;
+              for (const [e, z] of [
+                [t0, b0],
+                [t1, b0],
+                [t1, b1],
+                [t0, b1],
+              ])
+                pt(a[0] + dx * e, a[1] + dy * e, g0 + z, uy, -ux, 0, c, u0 + l * e, z, t, w);
+              ix.push(K, K + 1, K + 2, K, K + 2, K + 3);
+            },
+            z1 = hi + par,
+            tr = trou(a, b);
+          if (tr && tr[2] < g0 + z1 && tr[3] > g0 + z0) {
+            const [p0, p1, o0, o1] = tr;
+            pan(0, p0, z0, z1);
+            pan(p1, 1, z0, z1);
+            pan(p0, p1, z0, o0 - g0);
+            pan(p0, p1, Math.max(z0, o1 - g0), z1);
+          } else pan(0, 1, z0, z1);
+        }
+      const v2 = q0.map(q => q.map(e => new T3.Vector2(e[0], e[1]))),
+        K = p.length / 3;
+      let tr = [];
+      try {
+        tr = T3.ShapeUtils.triangulateShape(v2[0], v2.slice(1));
+      } catch {
+        tr = T3.ShapeUtils.triangulateShape(v2[0], []);
+      }
+      for (const q of q0)
+        for (const e of q) pt(e[0], e[1], g0 + hi, 0, 0, 1, cR, e[0] - bx + 500, e[1] - by + 500, 10, w);
+      for (const e of tr) ix.push(K + e[0], K + e[1], K + e[2]);
+    });
+  }
+  const q = new T3.BufferGeometry();
+  q.setAttribute('position', new T3.Float32BufferAttribute(p, 3));
+  q.setAttribute('normal', new T3.Float32BufferAttribute(n, 3));
+  q.setAttribute('color', new T3.Float32BufferAttribute(cl, 3));
+  q.setAttribute('fa', new T3.Float32BufferAttribute(fa, 4));
+  q.setIndex(ix);
+  return q;
+};
+
 // ---------- réseau routier (RRN) ----------
 const un = (a, k) => {
     const o = new Float64Array(a.length);
@@ -1755,8 +1989,7 @@ m.bld.onBeforeCompile = q => {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-int t=int(vf.z+.5);if(t==5){float fx=fwidth(vf.x),rb=smoothstep(.12,.3,abs(fract(vf.x/1.6)-.5));diffuseColor.rgb*=mix(mix(.70,1.,rb),.86,smoothstep(.3,1.,fx))*(.9+.16*ns(vf.xy*vec2(.12,.05)+3.));float et=fract((vf.y-6.)/9.);diffuseColor.rgb*=vf.y>5.&&et<.09?.62:1.;}
-else if(t>0){vec2 sz=t==1?vec2(3.6,2.8):t==2?vec2(3.1,3.):t==3?vec2(1.7,3.6):vec2(6.5,5.5);vec2 c=vf.xy/sz,f=fract(c),id=floor(c);vec2 fw=max(fwidth(c),1e-4);vec2 lo_=t==1?vec2(.32,.34):t==2?vec2(.2,.28):t==3?vec2(.05,.2):vec2(.1,.62),hi_=t==1?vec2(.68,.78):t==2?vec2(.8,.82):t==3?vec2(.95,.97):vec2(.9,.84);
+int t=int(vf.z+.5);if(t>4){${VILLE}}else if(t>0){vec2 sz=t==1?vec2(3.6,2.8):t==2?vec2(3.1,3.):t==3?vec2(1.7,3.6):vec2(6.5,5.5);vec2 c=vf.xy/sz,f=fract(c),id=floor(c);vec2 fw=max(fwidth(c),1e-4);vec2 lo_=t==1?vec2(.32,.34):t==2?vec2(.2,.28):t==3?vec2(.05,.2):vec2(.1,.62),hi_=t==1?vec2(.68,.78):t==2?vec2(.8,.82):t==3?vec2(.95,.97):vec2(.9,.84);
 vec2 e=smoothstep(lo_-fw,lo_+fw,f)*(1.-smoothstep(hi_-fw,hi_+fw,f));float wn=e.x*e.y;vec2 ar=hi_-lo_;wn=mix(wn,ar.x*ar.y,smoothstep(.35,1.1,max(fw.x,fw.y)));float hh=h(id+vf.w*17.);gh=hh;if(t==1&&hh<.35)wn=0.;if(t==4&&hh<.45)wn=0.;if(vf.y<0.)wn=0.;
 diffuseColor.rgb*=.93+.12*ns(vf.xy*vec2(.5,.35)+vf.w*9.);if(t==2)diffuseColor.rgb*=mix(1.,.93,step(f.y,.1));
 vec3 glz=vec3(.045,.06,.075);gw=wn*(t==3?.95:t==4?.5:.75);diffuseColor.rgb=mix(diffuseColor.rgb,glz*.5,wn*.94);totalEmissiveRadiance+=mix(vec3(1.,.72,.38),vec3(.85,.92,1.),step(.8,h(id.yx+vf.w)))*wn*night*step(.60,h(id+vf.w*3.1))*(.10+.26*h(id.yx*1.7+vf.w));}
@@ -2735,7 +2968,16 @@ function build(ci) {
     }
   }
   // bâtiments réels
-  const bl = (BD.get((ci / 40) | 0) || {})[ci];
+  // centre-ville : trois bandes, pour que les immeubles lointains sortent du calcul des ombres
+  if (ci < 10 && VD && VD.v[ci])
+    for (const k of [0, -1, 1]) {
+      const L_ = VD.v[ci].filter(v => {
+        const d = (v[0] - o.x) * o.hy - (v[1] - o.y) * o.hx;
+        return (Math.abs(d) < 450 ? 0 : Math.sign(d)) === k;
+      });
+      if (L_.length) add(villeG(L_, org), m.bld).castShadow = true;
+    }
+  const bl = ((BD.get((ci / 40) | 0) || {})[ci] || []).filter(b => ci > 9 || !dansV(b[0] / 2, b[1] / 2));
   if (bl && bl.length) {
     const p = [],
       n = [],
@@ -2763,37 +3005,6 @@ function build(ci) {
         ['#8fa3ad', '#a9b6ba', '#6f8089', '#b8b5ad'],
         ['#d9d8d3', '#c3c4c2', '#b2aea4', '#8f9698', '#d2c9b8'],
       ].map(a => a.map(lin));
-    // passage de la voie dans un mur, au centre-ville : [début, fin] sur le mur (0 à 1), bas et haut de l'ouverture
-    const trou = (a, c) => {
-        if (ci > 3) return;
-        const w = p => {
-            let k = 0,
-              e = 1e12;
-            for (let i = 30; i < 84; i++) {
-              const d = (R.x[i] - p[0]) ** 2 + (R.y[i] - p[1]) ** 2;
-              if (d < e) ((e = d), (k = i));
-            }
-            const ex = p[0] - R.x[k],
-              ey = p[1] - R.y[k];
-            return [k * DS + ex * hx[k] + ey * hy[k], ex * hy[k] - ey * hx[k]];
-          },
-          [sa, oa] = w(a),
-          [sc_, oc] = w(c);
-        if (oa * oc > 0 || Math.abs(oc - oa) < 1) return;
-        const t = oa / (oa - oc),
-          s = mix(sa, sc_, t),
-          r = 5.8 / Math.abs(oc - oa);
-        if (s < TM || s > 2050) return;
-        const z = at(s).z;
-        return [Math.max(0, t - r), Math.min(1, t + r), z - 1.4, z + 7];
-      },
-      dansPoly = (p, q) => {
-        let r = false;
-        for (let i = 0, j = q.length - 1; i < q.length; j = i++)
-          if (q[i][1] > p.y !== q[j][1] > p.y && p.x < ((q[j][0] - q[i][0]) * (p.y - q[i][1])) / (q[j][1] - q[i][1]) + q[i][0])
-            r = !r;
-        return r;
-      };
     bl.forEach((b, bi) => {
       const sd = ((((b[0] * 7 + b[1] * 13) % 997) + 997) % 997) / 997,
         g0 = b[2] / 10,
@@ -2914,10 +3125,9 @@ function build(ci) {
           A += a[0] * c[1] - c[0] * a[1];
         }
         A = Math.abs(A / 2);
-        const bon = ci < 4 && h > 50 && dansPoly(at(1050), q), // Place Bonaventure : béton nervuré, presque sans fenêtres
-          ty = bon ? 5 : h > 30 ? (sd < 0.55 ? 3 : 2) : A > 900 && h < 15 ? 4 : h > 7 || A > 300 ? 2 : 1,
-          P = MW[ty === 3 ? 1 : ty === 4 || bon ? 2 : 0],
-          cW = bon ? [0.43, 0.39, 0.33] : P[((sd * 997) | 0) % P.length],
+        const ty = h > 30 ? (sd < 0.55 ? 3 : 2) : A > 900 && h < 15 ? 4 : h > 7 || A > 300 ? 2 : 1,
+          P = MW[ty === 3 ? 1 : ty === 4 ? 2 : 0],
+          cW = P[((sd * 997) | 0) % P.length],
           lr = [rc >> 8, (rc >> 4) & 15, rc & 15].map(v => Math.pow((v + 0.5) / 16, 1.1) * 0.75),
           cR =
             season === 2 ? [0.72, 0.77, 0.84] : [mix(lr[0], 0.3, 0.25), mix(lr[1], 0.3, 0.25), mix(lr[2], 0.3, 0.25)],
@@ -2931,37 +3141,30 @@ function build(ci) {
             l = Math.hypot(dx, dy);
           if (l < 0.3) continue;
           const pan = (t0, t1, z0, z1) => {
-              if (t1 - t0 < 0.001 || z1 - z0 < 0.1) return;
-              const A_ = [a[0] + dx * t0, a[1] + dy * t0],
-                C_ = [a[0] + dx * t1, a[1] + dy * t1],
-                k = F(
-                  [
-                    [...A_, z0],
-                    [...C_, z0],
-                    [...C_, z1],
-                    [...A_, z1],
-                  ],
-                  [dy / l, -dx / l, 0],
-                  cW,
-                  [
-                    [u + l * t0, z0 - g0],
-                    [u + l * t1, z0 - g0],
-                    [u + l * t1, z1 - g0],
-                    [u + l * t0, z1 - g0],
-                  ],
-                  ty,
-                  sd,
-                );
-              ix.push(k, k + 1, k + 2, k, k + 2, k + 3);
-            },
-            tr = trou(a, c);
-          if (tr) {
-            const [p0, p1, z0, z1] = tr;
-            pan(0, p0, g0 - 2, top + 0.6);
-            pan(p1, 1, g0 - 2, top + 0.6);
-            pan(p0, p1, g0 - 2, Math.min(z0, top + 0.6));
-            pan(p0, p1, Math.max(z1, g0 - 2), top + 0.6);
-          } else pan(0, 1, g0 - 2, top + 0.6);
+            if (t1 - t0 < 0.001 || z1 - z0 < 0.1) return;
+            const A_ = [a[0] + dx * t0, a[1] + dy * t0],
+              C_ = [a[0] + dx * t1, a[1] + dy * t1],
+              k = F(
+                [
+                  [...A_, z0],
+                  [...C_, z0],
+                  [...C_, z1],
+                  [...A_, z1],
+                ],
+                [dy / l, -dx / l, 0],
+                cW,
+                [
+                  [u + l * t0, z0 - g0],
+                  [u + l * t1, z0 - g0],
+                  [u + l * t1, z1 - g0],
+                  [u + l * t0, z1 - g0],
+                ],
+                ty,
+                sd,
+              );
+            ix.push(k, k + 1, k + 2, k, k + 2, k + 3);
+          };
+          pan(0, 1, g0 - 2, top + 0.6);
           u += l;
         }
         const tri = T3.ShapeUtils.triangulateShape(
@@ -5483,7 +5686,10 @@ function frame(dt, all) {
       const f = atT(s - 24, 2.25, 2.5),
         D = REG.poursuite.distance * zoom,
         a = Math.atan2(f.hx, f.hy) + -0.27 + yaw + Math.sin(wall * 0.05) * 0.05,
-        p = clamp(mix(REG.poursuite.pres, REG.poursuite.angle, clamp((D - 60) / 370, 0, 1)) + pit, -0.02, 1.3);
+        // entre les tours de Montréal, la caméra passe au-dessus des toits
+        q = PS(s),
+        vh = sm((q - 380) / 160) * (1 - sm((q - 1000) / 400)) * clamp((D - 60) / 370, 0, 1) * REG.poursuite.ville,
+        p = clamp(vh + mix(REG.poursuite.pres, REG.poursuite.angle, clamp((D - 60) / 370, 0, 1)) + pit, -0.02, 1.3);
       cx = f.x + Math.sin(a) * Math.cos(p) * D;
       cy = f.y + Math.cos(a) * Math.cos(p) * D;
       cz = Math.max(f.z + Math.sin(p) * D, gA(cx, cy, s - 24) + 2.5);
@@ -5497,7 +5703,7 @@ function frame(dt, all) {
       const au = mode === 'chase',
         f = at(s - 60, 0, 0),
         dp = prof(PS(clamp(s - 60, 1, L - 1))) * tK,
-        D = (au ? (REG.tunnel.distance + dp * 1.5) * Math.max(zoom, 0.35) : REG.drone.distance * zoom),
+        D = au ? (REG.tunnel.distance + dp * 1.5) * Math.max(zoom, 0.35) : REG.drone.distance * zoom,
         a = Math.atan2(f.hx, f.hy) + Math.PI + (au ? 0.95 : 0.5) + yaw + Math.sin(wall * 0.03) * 0.25,
         p = clamp((au ? REG.tunnel.angle : REG.drone.angle + 0.3 * tK) + pit, 0.08, 1.45),
         gz = Math.max(f.z, f.gd),
@@ -5582,6 +5788,7 @@ function frame(dt, all) {
   if (all || (tk -= dt) < 0) {
     tk = 0.35;
     tiles(gs);
+    solVille(gs);
   }
   let bud = all ? 99 : rate >= 20 ? 4 : 2;
   const wt = [];
@@ -5760,9 +5967,7 @@ const ZN = [
     let r = ZN[0][1];
     for (const z of ZN) if (s >= z[0]) r = z[1];
     return dico(
-      DIR > 0
-        ? r
-        : r.replace('arrivée à Ottawa', 'départ d’Ottawa').replace('après la rivière', 'avant la rivière'),
+      DIR > 0 ? r : r.replace('arrivée à Ottawa', 'départ d’Ottawa').replace('après la rivière', 'avant la rivière'),
     );
   };
 
