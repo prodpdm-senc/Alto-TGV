@@ -78,7 +78,8 @@ const REG = {
     ['heli', 'Drone'],
     ['cine', 'Cinéma'],
   ],
-  // distance en m, angle vers le bas en radians
+  // distance en m, angle vers le bas en radians ; Poursuite s'ouvre à son recul maximal, on ne peut que se rapprocher
+  poursuite: { distance: 174 },
   drone: { distance: 430, angle: 0.36 },
   // tunnel vu en coupe : durée de la montée (s), part d'opacité de la coupe (1 = ville effacée)
   tunnel: { montee: 2.5, distance: 225, angle: 0.78, sol: 0.86, batiments: 0.72 },
@@ -399,6 +400,7 @@ cv.addEventListener('webglcontextlost', e => {
 });
 rn.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
 rn.toneMapping = T3.NoToneMapping;
+rn.debug.checkShaderErrors = !!window.__noloop; // la vérification bloque l'image à chaque nouveau matériau : réservée aux tests
 const sc = new T3.Scene(),
   cam = new T3.PerspectiveCamera(60, 1, 0.5, 15000);
 const sun = new T3.DirectionalLight(0xffffff, 2),
@@ -869,6 +871,7 @@ const X_ = {
   P: { value: new T3.Matrix4() },
   cw: { value: new T3.Matrix4() },
   px: { value: new T3.Vector2() },
+  pa: { value: new T3.Vector2() },
   cam: { value: V(0, 0, 0) },
   fog: { value: V(1, 0, 0) },
   tun: { value: 0 },
@@ -887,12 +890,12 @@ gl_FragColor=vec4(clamp(1.-o/12.*2.5,0.,1.));}`,
 const atM = PM(
   { ...X_, ...SU, env: { value: 0 } },
   POS +
-    `uniform sampler2D tC,tAO;uniform mat4 cw;uniform vec2 px;uniform vec3 cam,fog,sd,sun,amb;uniform float tun,aoI,night;uniform samplerCube tS;` +
+    `uniform sampler2D tC,tAO;uniform mat4 cw;uniform vec2 pa;uniform vec3 cam,fog,sd,sun,amb;uniform float tun,aoI,night;uniform samplerCube tS;` +
     CLF +
     `
 void main(){vec3 c=texture2D(tC,uv_).rgb;float z=texture2D(tD,uv_).r;if(z>=1.){gl_FragColor=vec4(c,tun>.5?0.:1.);return;}
 vec3 p=vp(uv_),w=mat3(cw)*p;float D=length(w);vec3 v=w/D;
-float ao=0.;for(int i=0;i<4;i++)ao+=texture2D(tAO,uv_+(vec2(float(i&1),float(i>>1))*2.-1.)*px*1.5).r;ao*=.25;c*=mix(1.,ao,aoI*(1.-smoothstep(900.,2600.,D)));
+float ao=0.;for(int i=0;i<4;i++)ao+=texture2D(tAO,uv_+(vec2(float(i&1),float(i>>1))*2.-1.)*pa).r;ao*=.25;c*=mix(1.,ao,aoI*(1.-smoothstep(900.,2600.,D)));
 if(tun>.5){c=mix(c,vec3(.006,.008,.009),1.-exp(-D*.010));gl_FragColor=vec4(c,0.);return;}
 vec2 g=vec2(cam.x+w.x,cam.y-w.z);float al=cam.z+w.y;
 if(sd.y>.03){float k=cloud(g+vec2(sd.x,-sd.z)/max(sd.y,.12)*max(1500.-al*0.,0.));c*=mix(vec3(1.),vec3(.42,.46,.54),k*.85*smoothstep(.03,.15,sd.y));}
@@ -992,12 +995,14 @@ function mkRT() {
   });
   rtF = new T3.WebGLRenderTarget(w, h, HF);
   rtO = new T3.WebGLRenderTarget(w, h, { samples: Q.ms });
-  rtAO = new T3.WebGLRenderTarget(w >> 1, h >> 1, { ...HF, type: T3.UnsignedByteType });
+  const ka = rn.getPixelRatio() > 2 ? 3 : 2; // occlusion : la moitié de la définition, le tiers sur un écran très dense
+  rtAO = new T3.WebGLRenderTarget((w / ka) | 0, (h / ka) | 0, { ...HF, type: T3.UnsignedByteType });
   rtR = new T3.WebGLRenderTarget(w >> 2, h >> 2, HF);
   bl_ = [];
   for (let i = 1; i <= 6; i++) bl_.push(new T3.WebGLRenderTarget(Math.max(w >> i, 2), Math.max(h >> i, 2), HF));
   X_.tD.value = D;
   X_.px.value.set(1 / w, 1 / h);
+  X_.pa.value.set((0.75 * ka) / w, (0.75 * ka) / h);
 }
 const prev = { O: null, pv: new T3.Matrix4() };
 let expo = 1.1;
@@ -2010,6 +2015,7 @@ function build(ci) {
   const tI = s0 < LAV - 20 && s1 > 1002,
     tA = Math.max(s0, 1002),
     tB = Math.min(s1, LAV - 20);
+  const rails = [];
   for (const oo of [-2.25, 2.25]) {
     add(
       sweep(
@@ -2029,7 +2035,7 @@ function build(ci) {
       m.bal,
     );
     for (const r of [-0.75, 0.75])
-      add(
+      rails.push(
         sweep(
           [
             [r - 0.045, -0.2],
@@ -2043,9 +2049,9 @@ function build(ci) {
           org,
           oo,
         ),
-        m.rail,
       );
   }
+  add(merge(rails), m.rail);
   // viaducs
   const pier = [];
   let a0 = -1;
@@ -2100,13 +2106,21 @@ function build(ci) {
   const inst = (geo, mat, n, f, c) => {
     if (!n) return;
     const q = new T3.InstancedMesh(geo, mat, n);
+    if (!geo.boundingSphere) geo.computeBoundingSphere();
+    const bo = new T3.Box3(),
+      rg = geo.boundingSphere.center.length() + geo.boundingSphere.radius;
+    let k = 0;
     for (let i = 0; i < n; i++) {
       f(i, dm);
       dm.updateMatrix();
+      bo.expandByPoint(dm.position);
+      k = Math.max(k, dm.scale.x, dm.scale.y, dm.scale.z);
       q.setMatrixAt(i, dm.matrix);
       if (c) q.setColorAt(i, c(i));
     }
-    q.boundingSphere = new T3.Sphere(V(0, 0, 0), 1500);
+    // sphère exacte : ce qui est hors champ, ou hors de la zone d'ombre, n'est pas dessiné
+    q.boundingSphere = bo.getBoundingSphere(new T3.Sphere());
+    q.boundingSphere.radius += rg * k;
     g.add(q);
     return q;
   };
@@ -2440,8 +2454,9 @@ function build(ci) {
     WI = ['#c9c0b6', '#b9b0a7', '#d5cdc4'],
     CO = season === 2 ? ['#5f7a6a', '#7d9487', '#4b6555'] : ['#33573a', '#2b4d33', '#3f6340'],
     pal = season === 0 ? SM : season === 1 ? AU : WI;
-  for (const k of [0, 1]) {
-    const L0 = tr[k],
+  // trois bandes (près de la voie, gauche, droite) : les arbres lointains sortent du calcul des ombres
+  for (const [k, b] of [0, 1].flatMap(k => [0, -1, 1].map(b => [k, b]))) {
+    const L0 = tr[k].filter(t => (Math.abs(t[1]) < 400 ? 0 : Math.sign(t[1])) === b),
       q = inst(
         k ? gTc : gTr,
         k ? m.con2 : m.tree,
@@ -2593,7 +2608,8 @@ function build(ci) {
         } else pv = null;
       }
     }
-    inst(box(0.1, 2.1, 0.1, 0, 1.05, 0), m.post, ps.length, (i, d) => put(d, ps[i][0], ps[i][1], ps[i][2]));
+    const po = inst(box(0.1, 2.1, 0.1, 0, 1.05, 0), m.post, ps.length, (i, d) => put(d, ps[i][0], ps[i][1], ps[i][2]));
+    if (po) po.userData.loin = 2600; // plus loin, moins d'un demi-pixel
     if (fi.length) {
       const q = mkG(fp, fi);
       q.setAttribute('uv', new T3.Float32BufferAttribute(fu, 2));
@@ -2628,7 +2644,10 @@ function build(ci) {
       },
       i => col.set(HC_[(hb[i][3] * 4) | 0]).multiplyScalar(1.25),
     );
-    if (q) q.receiveShadow = true;
+    if (q) {
+      q.receiveShadow = true;
+      q.userData.loin = 2600;
+    }
   }
   // bâtiments réels
   const bl = (BD.get((ci / 40) | 0) || {})[ci];
@@ -4938,6 +4957,7 @@ new ResizeObserver(() => {
 {
   const ps = new Map();
   let pd = 0;
+  const zm = z => (mode === 'chase' ? clamp(z, 0.12, tK > 0.5 ? 3 : 1) : clamp(z, 0.35, 3));
   cv.onpointerdown = e => {
     cv.setPointerCapture(e.pointerId);
     ps.set(e.pointerId, [e.clientX, e.clientY]);
@@ -4955,7 +4975,7 @@ new ResizeObserver(() => {
     if (ps.size === 2) {
       const [a, b] = [...ps.values()],
         d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (pd) zoom = clamp((zoom * pd) / d, 0.35, 3);
+      if (pd) zoom = zm((zoom * pd) / d);
       pd = d;
     } else {
       yaw += dx * 0.005;
@@ -4966,7 +4986,7 @@ new ResizeObserver(() => {
     'wheel',
     e => {
       e.preventDefault();
-      zoom = clamp(zoom * Math.exp(e.deltaY * 0.001), 0.35, 3);
+      zoom = zm(zoom * Math.exp(e.deltaY * 0.001));
     },
     { passive: false },
   );
@@ -5250,7 +5270,7 @@ function frame(dt, all) {
     const e = md === 'heli' ? 1 : tK * tK * (3 - 2 * tK);
     if (e < 1) {
       const f = atT(s - 24, 2.25, 2.5),
-        D = 58 * zoom,
+        D = REG.poursuite.distance * Math.min(zoom, 1),
         a = Math.atan2(f.hx, f.hy) + -0.27 + yaw + Math.sin(wall * 0.05) * 0.05,
         p = clamp(0.17 + pit, -0.02, 1.3);
       cx = f.x + Math.sin(a) * Math.cos(p) * D;
@@ -5265,7 +5285,7 @@ function frame(dt, all) {
       const au = md === 'chase',
         f = at(s - 60, 0, 0),
         dp = prof(PS(clamp(s - 60, 1, L - 1))) * tK,
-        D = (au ? REG.tunnel.distance + dp * 1.5 : REG.drone.distance) * zoom,
+        D = (au ? (REG.tunnel.distance + dp * 1.5) * Math.max(zoom, 0.35) : REG.drone.distance * zoom),
         a = Math.atan2(f.hx, f.hy) + Math.PI + (au ? 0.95 : 0.5) + yaw + Math.sin(wall * 0.03) * 0.25,
         p = clamp((au ? REG.tunnel.angle : REG.drone.angle + 0.3 * tK) + pit, 0.08, 1.45),
         gz = Math.max(f.z, f.gd),
@@ -5373,8 +5393,10 @@ function frame(dt, all) {
     }
     const o = g.userData.o;
     g.position.set(o.x - O.x, o.z - O.z, -(o.y - O.y));
+    const gd = Math.hypot(g.position.x, g.position.y, g.position.z);
     for (const q of g.children)
-      if (q.userData.gw) q.visible = nightF > 0.05;
+      if (q.userData.loin) q.visible = gd < q.userData.loin;
+      else if (q.userData.gw) q.visible = nightF > 0.05;
       else if (q.userData.lab) {
         const X = q.position.x + g.position.x,
           Y = q.position.y + g.position.y,
@@ -6036,20 +6058,24 @@ const QN = [
   [1.25, 2, 1, 2048],
   [1.5, 4, 1, 2048],
   [2, 4, 1, 2048],
-  [3, 4, 1, 4096],
+  [3, 2, 1, 3072],
 ];
+// « Élevée » : tous les effets restent ; seule la densité de pixels suit la cadence
+const QH = [1.75, 2, 2.3, 2.6, 3].map(p => [p, devicePixelRatio > 2 ? 2 : 4, 1, 3072]);
+let QT = QN;
 let qN = -1,
   qK = '',
   qV = 'a',
   qC = 5,
   qH = 0,
+  qW = 9e4, // attente avant de réessayer un palier abandonné, doublée à chaque échec
   qT = [],
   qB = 0,
   q30 = false,
   qP = null,
   qF = 0;
 const qCfg = n => {
-  const [p, ms, ao, om] = QN[n];
+  const [p, ms, ao, om] = QT[n];
   return [Math.min(p, devicePixelRatio || 1, Math.max(1, Math.sqrt(6.2e6 / (innerWidth * innerHeight)))), ms, ao, om];
 };
 function niveau(n) {
@@ -6074,8 +6100,8 @@ function niveau(n) {
 }
 const qPas = d => {
   let n = qN + d;
-  while (n > 0 && n < 5 && String(qCfg(n)) === qK) n += d;
-  return n >= 0 && n <= 5 && String(qCfg(n)) !== qK ? n : -1;
+  while (n > 0 && n < QT.length - 1 && String(qCfg(n)) === qK) n += d;
+  return n >= 0 && n < QT.length && String(qCfg(n)) !== qK ? n : -1;
 };
 function qTic(raw, t) {
   if (raw >= 250 || document.hidden) {
@@ -6084,10 +6110,11 @@ function qTic(raw, t) {
   }
   qT.push(raw);
   if (qT.length < 45) return;
-  const m = qT.sort((a, b) => a - b)[22];
+  const m = qT.sort((a, b) => a - b)[22],
+    rate_ = qT.filter(q => q > 25).length / 45; // part d'images manquées : la médiane seule ne voit pas les saccades
   qT = [];
   qF = m;
-  if (qV !== 'a') return;
+  if (qV === 'b') return;
   if (qP && !q30) {
     if (m > 31 && m < 36) {
       if (++qP.k >= 3 || qPas(-1) < 0) {
@@ -6101,18 +6128,19 @@ function qTic(raw, t) {
       }
     } else qP = null;
   } // trois baisses sans effet, cadence collée à 30 : c'est l'appareil qui la plafonne (économie d'énergie)
-  if (m > (q30 ? 40 : 25)) {
+  if (m > (q30 ? 40 : 25) || (!q30 && rate_ > 0.25)) {
     qB = 0;
     const n = qPas(-1);
     if (n >= 0) {
+      if (qH && qC === 5) qW *= 2;
       qC = qN - 1;
       qH = t;
       if (!qP && m > 31 && m < 36) qP = { n: qN, k: 0 };
       niveau(n);
     }
-  } else if (m < (q30 ? 36 : 19)) {
+  } else if (m < (q30 ? 36 : 19) && (q30 || rate_ < 0.1)) {
     if (q30 && m < 25) q30 = false;
-    if (qC < 5 && t - qH > 9e4) qC = 5;
+    if (qC < 5 && t - qH > qW) qC = 5;
     if (++qB >= 3) {
       qB = 0;
       const n = qPas(1);
@@ -6125,8 +6153,11 @@ const qSet = v => {
   qC = 5;
   qB = 0;
   qP = null;
+  qH = 0;
+  qW = 9e4;
   q30 = false;
-  niveau(v === 'h' ? 5 : v === 'b' ? 1 : (navigator.hardwareConcurrency || 8) <= 2 ? 1 : TAC.matches ? 3 : 4);
+  QT = v === 'h' ? QH : QN;
+  niveau(v === 'h' ? 4 : v === 'b' ? 1 : (navigator.hardwareConcurrency || 8) <= 2 ? 1 : TAC.matches ? 3 : 4);
 };
 {
   let v = 'a';
