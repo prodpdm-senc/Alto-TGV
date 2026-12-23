@@ -90,6 +90,9 @@ const REG = {
     ['heli', 'Drone'],
     ['cine', 'Cinéma'],
   ],
+  // dévers : rail extérieur surélevé dans les courbes. part : fraction du dévers qui annulerait toute poussée latérale à la
+  // vitesse de l'express ; max et min en mm (en dessous de min, la voie reste à plat) ; variation en mm par seconde de trajet
+  devers: { part: 0.7, max: 180, min: 20, variation: 60 },
   // distance en m, angle vers le bas en radians ; on peut reculer jusqu'à 3 fois la distance
   // Poursuite : aussi loin que Drone, mais derrière la rame ; angle de près, puis à pleine distance
   poursuite: { distance: 430, pres: 0.17, angle: 0.3 },
@@ -396,6 +399,49 @@ function tAt(S, s) {
     t = mix(S.t[i], S.t[i + 1], u);
   return t + (S.dw && s > S.il * DS ? S.dw : 0);
 }
+// ---------- dévers ----------
+// incl[i] : pente transversale de la voie (dévers / 1 500 mm entre rails) ; positive quand le rail de droite est le plus haut (courbe à gauche)
+const incl = new Float64Array(N);
+{
+  // dévers d'équilibre 11,8 V²/R (mm, km/h, m), à la vitesse de l'express, le plus rapide des deux sens
+  const express = d => {
+      DIR = d;
+      const v = sim({ stop: 0, vmax: 320, rel: 1 }).v;
+      return d > 0 ? v : v.slice().reverse();
+    },
+    v2 = express(-1),
+    v1 = express(1),
+    cap_ = (i, j) => Math.atan2(R.y[j] - R.y[i], R.x[j] - R.x[i]),
+    { part, max, min, variation } = REG.devers,
+    W = 6, // courbure mesurée sur 300 m, pour ignorer le bruit du tracé
+    D = new Float64Array(N);
+  for (let i = W; i < N - W; i++) {
+    const s = i * DS;
+    // à plat le long des quais et sur la voie VIA existante, avec ses passages à niveau
+    if (s < 420 || (s > LS - 175 && s < LE + 200) || s > 181300) continue;
+    const t = cap_(i, i + W) - cap_(i - W, i),
+      k = Math.atan2(Math.sin(t), Math.cos(t)) / (W * DS),
+      e = 11.8 * (Math.max(v1[i], v2[i]) * 3.6) ** 2 * k * part;
+    D[i] = Math.abs(e) < min ? 0 : clamp(e, -max, max);
+  }
+  // rampes : le dévers s'établit graduellement, sans dépasser la variation permise
+  for (const sg of [1, -1]) {
+    const A = D.map(d => Math.max(d * sg, 0)),
+      p = i => Math.min((variation * DS) / Math.max(v1[i], v2[i], 15), 2 * DS);
+    for (let i = 1; i < N; i++) A[i] = Math.min(A[i], A[i - 1] + p(i));
+    for (let i = N - 2; i >= 0; i--) A[i] = Math.min(A[i], A[i + 1] + p(i));
+    // une bosse qui n'atteint pas le minimum une fois les rampes posées est du bruit : à plat
+    for (let i = 0, j; i < N; i = j + 1) {
+      for (j = i; j < N && A[j] > 0; ) j++;
+      if (Math.max(0, ...A.subarray(i, j)) >= min) for (let k = i; k < j; k++) incl[k] += (sg * A[k]) / 1500;
+    }
+  }
+}
+const devers = s => {
+  const x = clamp(s / DS, 0, N - 1.001),
+    i = x | 0;
+  return mix(incl[i], incl[i + 1], x - i);
+};
 let season = REG.depart.saison;
 
 // ---------- scène ----------
@@ -834,6 +880,16 @@ function backdrop(O) {
       p = g.attributes.position.array,
       w = g.attributes.wp.array,
       n = bgN + 1;
+    // sous le décor détaillé, il reste aussi sous la voie : une tranchée de plus de 16 m se retrouvait couverte
+    const bas = new Float32Array(n * n).fill(1e9);
+    for (let k = 0; k < N; k += 3) {
+      if (inTun(k * DS)) continue;
+      const i0 = Math.round((R.x[k] - bgO.x) / bgS + bgN / 2),
+        j0 = Math.round((R.y[k] - bgO.y) / bgS + bgN / 2);
+      if (i0 < -2 || j0 < -2 || i0 > n + 1 || j0 > n + 1) continue;
+      for (let j = Math.max(j0 - 2, 0); j <= Math.min(j0 + 2, n - 1); j++)
+        for (let i = Math.max(i0 - 2, 0); i <= Math.min(i0 + 2, n - 1); i++) bas[j * n + i] = Math.min(bas[j * n + i], R.z[k] - 6);
+    }
     for (let j = 0; j < n; j++)
       for (let i = 0; i < n; i++) {
         const q = j * n + i,
@@ -842,7 +898,7 @@ function backdrop(O) {
           x = bgO.x + dx,
           y = bgO.y + dy;
         let h = el(x, y);
-        if (covd(x, y)) h -= 16;
+        if (covd(x, y)) h = Math.min(h - 16, bas[q]);
         else if (cls(x, y) === 1) h += 9;
         p[q * 3] = dx;
         p[q * 3 + 1] = h;
@@ -894,12 +950,15 @@ const X_ = {
   snowG: { value: 0 },
 };
 const POS = `uniform sampler2D tD;uniform mat4 iP;vec3 vp(vec2 u){float z=texture2D(tD,u).r;vec4 p=iP*vec4(vec3(u,z)*2.-1.,1.);return p.xyz/p.w;}`;
+// calculée à définition réduite : son point tombe pile entre deux pixels de la profondeur, et l'arrondi de la puce graphique
+// change d'une ligne à l'autre (rayures sur le sol). On se cale donc une fois sur le centre d'un pixel, et tout part de là.
 const aoM = PM(
   { ...X_ },
   POS +
     `uniform mat4 P;uniform vec2 px;float h(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
-void main(){float z=texture2D(tD,uv_).r;if(z>=1.){gl_FragColor=vec4(1.);return;}vec3 p=vp(uv_);float D=-p.z;vec3 a=vp(uv_+vec2(px.x,0.))-p,a2=p-vp(uv_-vec2(px.x,0.)),b=vp(uv_+vec2(0.,px.y))-p,b2=p-vp(uv_-vec2(0.,px.y));vec3 n=normalize(cross(abs(a.z)<abs(a2.z)?a:a2,abs(b.z)<abs(b2.z)?b:b2));
-float R=mix(1.6,14.,smoothstep(30.,700.,D));float r=clamp(R*P[1][1]*.5/D,.004,.12);float t=h(gl_FragCoord.xy)*6.283,o=0.;for(int i=0;i<12;i++){float f=(float(i)+.5)/12.,g=t+float(i)*2.39996;vec2 u=uv_+vec2(cos(g)*px.x/px.y,sin(g))*r*sqrt(f);vec3 v=vp(u)-p;float d=length(v)+1e-4;o+=max(dot(n,v)/d-.12,0.)*smoothstep(R*2.2,R*.3,d);}
+vec2 cal(vec2 u){return(floor(u/px+.01)+.5)*px;}
+void main(){vec2 c=cal(uv_);float z=texture2D(tD,c).r;if(z>=1.){gl_FragColor=vec4(1.);return;}vec3 p=vp(c);float D=-p.z;vec3 a=vp(c+vec2(px.x,0.))-p,a2=p-vp(c-vec2(px.x,0.)),b=vp(c+vec2(0.,px.y))-p,b2=p-vp(c-vec2(0.,px.y));vec3 n=normalize(cross(abs(a.z)<abs(a2.z)?a:a2,abs(b.z)<abs(b2.z)?b:b2));
+float R=mix(1.6,14.,smoothstep(30.,700.,D));float r=clamp(R*P[1][1]*.5/D,.004,.12);float t=h(gl_FragCoord.xy)*6.283,o=0.;for(int i=0;i<12;i++){float f=(float(i)+.5)/12.,g=t+float(i)*2.39996;vec2 u=cal(c+vec2(cos(g)*px.x/px.y,sin(g))*r*sqrt(f));vec3 v=vp(u)-p;float d=length(v)+1e-4;o+=max(dot(n,v)/d-.12,0.)*smoothstep(R*2.2,R*.3,d);}
 gl_FragColor=vec4(clamp(1.-o/12.*2.5,0.,1.));}`,
 );
 const atM = PM(
@@ -1881,7 +1940,8 @@ const PKM = new Map(),
 
 // ---------- tronçons ----------
 
-function sweep(prof, s0, s1, st, org, o0, uvs) {
+// dv : la voie suit le dévers, chaque voie tournant autour de son rail bas ; le pied du ballast ne bouge pas
+function sweep(prof, s0, s1, st, org, o0, uvs, dv) {
   const n = Math.max(1, Math.ceil((s1 - s0) / st)),
     k = prof.length,
     p = new Float32Array((n + 1) * k * 3),
@@ -1890,12 +1950,13 @@ function sweep(prof, s0, s1, st, org, o0, uvs) {
   for (let i = 0; i <= n; i++) {
     const s = s0 + ((s1 - s0) * i) / n,
       a = at(s);
-    const ob = typeof o0 === 'function' ? o0(s) : o0;
+    const ob = typeof o0 === 'function' ? o0(s) : o0,
+      r = dv ? devers(s) : 0;
     for (let j = 0; j < k; j++) {
       const o = ob + prof[j][0],
         q = i * k + j;
       p[q * 3] = a.x + a.hy * o - org.x;
-      p[q * 3 + 1] = a.z + prof[j][1] - org.z;
+      p[q * 3 + 1] = a.z + prof[j][1] + (r && prof[j][1] > -0.5 ? r * prof[j][0] + Math.abs(r) * 0.75 : 0) - org.z;
       p[q * 3 + 2] = -(a.y - a.hx * o - org.y);
       uv[q * 2] = uvs ? uvs[j] : 0;
       uv[q * 2 + 1] = (s - s0) / 2.4;
@@ -2047,6 +2108,7 @@ function build(ci) {
         org,
         oo,
         [0, 0.12, 0.88, 1],
+        true,
       ),
       m.bal,
     );
@@ -2064,6 +2126,8 @@ function build(ci) {
           12.5,
           org,
           oo,
+          null,
+          true,
         ),
       );
   }
@@ -2196,7 +2260,12 @@ function build(ci) {
       a = put(d, s, r * 5.9, at(s).z);
     if (r < 0) d.rotation.y += Math.PI;
   });
-  const wr = [];
+  // fil au-dessus de l'axe incliné de la voie, là où le pantographe le touche
+  const wr = [],
+    fil = (q, o, h) => {
+      const r = devers(q);
+      return at(q, o - r * h, h + Math.abs(r) * 0.75);
+    };
   for (let s = s0; s < s1; s += 12.5) {
     if (s > TM && s < LAV) continue;
     const e = Math.min(s + 12.5, s1),
@@ -2204,14 +2273,14 @@ function build(ci) {
     for (const oo of [-2.25, 2.25])
       for (const f of [() => 5.4, sag])
         for (const q of [s, e]) {
-          const a = at(q, oo, f(q === s1 && f !== sag ? 0 : q));
+          const a = fil(q, oo, f(q === s1 && f !== sag ? 0 : q));
           wr.push(a.x - org.x, a.z - org.z, -(a.y - org.y));
         }
     for (const oo of [-2.25, 2.25])
       for (const q of [s + 3, s + 9.2])
         if (q < s1)
           for (const z of [5.4, sag(q)]) {
-            const a = at(q, oo, z);
+            const a = fil(q, oo, z);
             wr.push(a.x - org.x, a.z - org.z, -(a.y - org.y));
           }
     if (!(s > LS - 175 && s < LE + 190))
@@ -4471,11 +4540,30 @@ function mkTrain() {
     cars.push(c);
     g.add(c);
   });
-  // intercirculations et bogies articulés entre voitures
+  // intercirculations et bogies articulés entre voitures. Soufflet : même section que la caisse, un peu en retrait,
+  // en accordéon, assez long pour rester engagé dans les deux voitures en courbe
+  const SF = 0.94,
+    soufflet = loft(
+      Array.from({ length: 15 }, (_, i) => i * 0.07),
+      (z, k = Math.round(z / 0.07) % 2 ? SF - 0.045 : SF) => [k, mix(0.5, 4.32, k), 0.5, 1],
+      0.98,
+    );
+  // fond sombre au bout de chaque caisse, pour qu'on ne voie pas à travers le jour entre caisse et soufflet
+  const fond = z => {
+    const s = new T3.Shape(sec.map(([x, y]) => new T3.Vector2(x * 0.96, mix(0.28, y, 0.96))));
+    return new T3.ShapeGeometry(s).translate(0, 0, z);
+  };
+  const noir = new T3.MeshBasicMaterial({ color: 0x0b0e10, side: T3.DoubleSide });
+  gang.side = T3.DoubleSide;
+  cars.forEach((c, i) => {
+    const e = i === 0 || i === 10,
+      h = (lens[i] - (e ? 0.35 : 0.55)) / 2 - 0.06;
+    c.add(new T3.Mesh(e ? fond(h) : merge([fond(h), fond(-h)]), noir));
+  });
   let q = LM;
   for (let i = 1; i < 11; i++) {
     const c = new T3.Group(),
-      a = new T3.Mesh(box(2.55, 3.45, 0.75, 0, 2.4, 0), gang);
+      a = new T3.Mesh(soufflet, gang);
     c.add(a);
     if ((i > 1 && i < 10) || 1) {
       const b = new T3.Mesh(merge(bogie(0)), und);
@@ -4489,7 +4577,10 @@ function mkTrain() {
     cars.push(c);
     g.add(c);
   }
-  g.userData = { cars, len: p, gl, mats: [gl, hd, tl] };
+  // abscisse des joints depuis l'avant : bout du nez, articulations, bout arrière
+  const joints = [0];
+  for (const l of lens) joints.push(joints[joints.length - 1] + l);
+  g.userData = { cars, joints, len: p, gl, mats: [gl, hd, tl] };
   return g;
 }
 const train = mkTrain(),
@@ -4693,18 +4784,37 @@ function percee(s, O) {
     h.quaternion.copy(c.quaternion);
   }
 }
+// rame articulée : chaque voiture va d'un joint au suivant, donc deux voisines se rejoignent toujours sur l'axe de la voie ;
+// le soufflet et son bogie sont au joint, à mi-angle entre les deux voitures
 function placeTrain(tr, s, o, dir, O) {
-  for (const c of tr.userData.cars) {
-    const q = s - dir * c.userData.off,
-      a = tr === train ? atT(q, o) : at(q, o);
+  const { cars, joints } = tr.userData,
+    J_ = joints.map(d => (tr === train ? atT(s - dir * d, o) : at(s - dir * d, o))),
+    nv = joints.length - 1,
+    r_ = joints.map(d => devers(clamp(s - dir * d, 0, L))),
+    // direction de la voiture i, dans le sens des abscisses croissantes
+    D_ = joints.slice(1).map((_, i) => {
+      const a = J_[i],
+        b = J_[i + 1],
+        l = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      return [(dir * (a.x - b.x)) / l, (dir * (a.y - b.y)) / l, (dir * (a.z - b.z)) / l];
+    });
+  cars.forEach((c, k) => {
+    const v = k < nv,
+      i = v ? k : k - nv + 1, // voiture i, ou soufflet du joint i
+      q = s - dir * c.userData.off,
+      a = J_[i],
+      b = v ? J_[i + 1] : a,
+      d = v ? D_[i] : D_[i].map((x, j) => x + D_[i - 1][j]),
+      n = Math.hypot(d[0], d[1]) || 1,
+      r = v ? (r_[i] + r_[i + 1]) / 2 : r_[i];
     c.visible = q > -1 && q < L;
-    c.position.set(a.x - O.x, a.z - O.z, -(a.y - O.y));
+    c.position.set((a.x + b.x) / 2 - O.x, (a.z + b.z) / 2 + Math.abs(r) * 0.75 - O.z, -((a.y + b.y) / 2 - O.y));
     c.rotation.order = 'YXZ';
-    let y = -Math.atan2(a.hx, a.hy);
     const rv = dir < 0 !== c.userData.rev;
-    c.rotation.y = y + (rv ? Math.PI : 0);
-    c.rotation.x = Math.atan(a.g) * (rv ? -1 : 1);
-  }
+    c.rotation.y = -Math.atan2(d[0], d[1]) + (rv ? Math.PI : 0);
+    c.rotation.x = Math.atan(d[2] / n) * (rv ? -1 : 1);
+    c.rotation.z = Math.atan(r) * (rv ? -1 : 1); // dévers
+  });
 }
 // neige
 const NP = 1500,
@@ -6361,6 +6471,8 @@ window.__ride = {
     frame(0, true);
   },
   S: () => S,
+  devers,
+  rame: () => train.userData.cars.slice(0, 11).map(c => [c.position.toArray(), c.quaternion.toArray()]),
   sim,
   info: () => rn.info.render,
 };
