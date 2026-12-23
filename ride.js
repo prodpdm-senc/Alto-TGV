@@ -27,7 +27,7 @@ function panne(t) {
   if (!$('panne')) document.body.append(d);
 }
 // données : numéro de version (cache du navigateur) et deux nouvelles tentatives si le réseau flanche
-const VDON = 'b4c8bc24';
+const VDON = '1a2375eb';
 async function charge(u, n = 2) {
   try {
     const r = await fetch(u + '?v=' + VDON);
@@ -1555,9 +1555,8 @@ const RD = J.r.map((q, id) => {
     y,
     s: ss,
     d,
-    lift: q[7] || null,
+    h: un(q[7], 0.01), // profil en long calculé par ride/profil.py
     br: q[8] || null,
-    h: null,
     off: null,
     g: null,
   };
@@ -1576,20 +1575,18 @@ const RD = J.r.map((q, id) => {
 });
 function rH(o, a, b) {
   const m = o.x.length;
-  if (!o.h) {
-    o.h = new Float32Array(m).fill(NaN);
-    o.off = new Float32Array(m);
+  if (!o.off) {
+    o.off = new Float32Array(m).fill(NaN);
     o.g = new Float32Array(m);
   }
   for (let i = a; i <= b; i++)
-    if (isNaN(o.h[i])) {
+    if (isNaN(o.off[i])) {
       const p = at(o.s[i]),
         of = (o.x[i] - p.x) * p.hy - (o.y[i] - p.y) * p.hx,
-        ab = Math.abs(of),
         g = gnd(o.s[i], of);
       o.off[i] = of;
       o.g[i] = g;
-      o.h[i] = Math.max(g + (ab > 900 ? 2 : ab > 300 ? 0.9 : 0.4), o.lift && o.lift[i] ? o.lift[i] / 10 : -1e3);
+      if (Math.abs(of) > 300) o.h[i] = Math.max(o.h[i], g + 0.3); // au loin, le relief dessiné est trop grossier pour être creusé
     }
 }
 const roadT = (() => {
@@ -2607,6 +2604,7 @@ function build(ci) {
         k,
         g: q.g[i],
         ab,
+        of,
         s: q.s[i],
         dk: (q.br && q.br[i] === '1') || (ab < (q.s[i] > LAV && q.s[i] < 16110 ? 56 : 17) && !inTun(q.s[i])),
       };
@@ -2617,10 +2615,10 @@ function build(ci) {
         if (!block) {
           rx.push(pv.k, pv.k + 1, k, pv.k + 1, k + 1, k);
           const eh = Math.max(h - q.g[i], pv.h - pv.g);
-          if (eh > 1 && ab < 1600)
+          if (eh > 0.12 && ab < 1600)
             for (const sd of [-1, 1]) {
               const E = (o, l, z) => [o.x + o.dy * sd * l, o.y - o.dx * sd * l, z];
-              if (cur_.dk && pv.dk)
+              if (cur_.dk && pv.dk && eh > 1)
                 (quad(
                   E(pv, hw + 0.2, pv.h + 0.95),
                   E(cur_, hw + 0.2, h + 0.95),
@@ -2637,7 +2635,7 @@ function build(ci) {
                       [0.3, 0.29, 0.27],
                     ));
               else {
-                if (sd > 0 && cur_.dk !== pv.dk && ab < 75) {
+                if (sd > 0 && eh > 1 && cur_.dk !== pv.dk && ab < 260) {
                   const o = cur_.dk ? cur_ : pv;
                   quad(
                     E(o, hw + 0.2, o.h - 0.03),
@@ -2654,12 +2652,51 @@ function build(ci) {
                     [0.5, 0.48, 0.44],
                   );
                 }
-                const f = o => E(o, hw + 1.7 * Math.max(o.h - o.g, 0), Math.min(o.g - 0.3, o.h));
+                // pied du talus : posé sur le vrai sol à cet endroit, jamais sur la plateforme de la voie
+                const f = o => {
+                  let l = hw + 1.7 * Math.max(o.h - o.g, 0) + 0.3,
+                    e = E(o, l, 0);
+                  const a = at(o.s),
+                    pose = () => {
+                      const u = e[0] - a.x,
+                        v = e[1] - a.y;
+                      return [o.s + u * a.hx + v * a.hy, u * a.hy - v * a.hx];
+                    };
+                  let [ps, po] = pose();
+                  const lim = HW(ps) + 1.6;
+                  if (o.ab < 70 && !inTun(ps) && !isVia(ps) && (Math.abs(po) < lim || po * o.of < 0)) {
+                    const c = (po - o.of) / l || 1e-6;
+                    l = clamp((Math.sign(o.of) * lim - o.of) / c, hw + 0.05, l);
+                    e = E(o, l, 0);
+                    [ps, po] = pose();
+                  }
+                  e[2] = Math.min(gnd(ps, po) - 0.3, o.h - 0.05);
+                  return e;
+                };
                 quad(E(pv, hw, pv.h - 0.03), E(cur_, hw, h - 0.03), f(cur_), f(pv), gc);
               }
             }
         }
         const sl = q.d[i] - q.d[i - 1];
+        // piles des longs ponts en biais, hors de la plateforme
+        if (
+          cur_.dk &&
+          pv.dk &&
+          ab < 150 &&
+          ab > HW(q.s[i]) + 2.5 &&
+          h - q.g[i] > 3 &&
+          ms > 30000 &&
+          Math.floor(q.d[i] / 27) > Math.floor(q.d[i - 1] / 27)
+        ) {
+          const c = [-1, 1].flatMap(u =>
+            [-1, 1].map(v => [x + dy * u * hw * 0.6 + dx * v * u * 0.6, y - dx * u * hw * 0.6 + dy * v * u * 0.6]),
+          );
+          for (let j = 0; j < 4; j++) {
+            const A = c[j],
+              B = c[(j + 1) % 4];
+            quad([...A, h - 1.2], [...B, h - 1.2], [...B, q.g[i] - 0.6], [...A, q.g[i] - 0.6], [0.5, 0.48, 0.44]);
+          }
+        }
         if (Math.min(ab, pv.ab) < 1600)
           for (let t = 0; t < sl; t += 6) {
             const f = t / sl,
@@ -4261,7 +4298,7 @@ function traffic(O, cs, far) {
   li.sort((a, b) => a[0] - b[0]);
   for (const [, [q, a, b]] of li) {
     if (nc >= NC - 2) break;
-    if (!q.h || isNaN(q.h[a]) || Math.min(Math.abs(q.off[a]), Math.abs(q.off[b])) > 1800) continue;
+    if (!q.off || isNaN(q.off[a]) || Math.min(Math.abs(q.off[a]), Math.abs(q.off[b])) > 1800) continue;
     const v0 = [28.5, 20, 15, 15, 13][q.k],
       lanes = q.tw ? 1 : Math.min(q.ln, 4),
       sp = [74, 85, 260, 95, 240][q.k] / (q.k === 0 ? lanes / 2 : 1);
@@ -4326,7 +4363,8 @@ function traffic(O, cs, far) {
 }
 
 // ---------- train ----------
-// rame duplex aux proportions du TGV M, livrée originale
+// rame aux formes du TGV M, couleurs d'Alto : 202 m, 2,90 m de large, 4,32 m de haut, 2 motrices de 18 m,
+// 2 modules techniques de 3 m, 9 voitures (cotes : Railvolution, Wikipédia ; formes : photos fournies par Alex)
 function leafPath(g, x, y, s) {
   const H = [
     [0, -1],
@@ -4350,8 +4388,9 @@ function leafPath(g, x, y, s) {
   g.closePath();
   g.fill();
 }
+let PEINT = null; // peinture partagée par les deux rames
 function mkTrain() {
-  const HP = [
+  const HB = [
       [1.18, 0.28],
       [1.36, 0.42],
       [1.44, 0.8],
@@ -4365,6 +4404,17 @@ function mkTrain() {
       [0.68, 4.18],
       [0.34, 4.29],
     ],
+    // section adoucie : un point de plus entre deux points relevés
+    HP = HB.flatMap((p, i) => {
+      if (i === HB.length - 1) return [p];
+      const a = HB[Math.max(i - 1, 0)],
+        b = HB[i + 1],
+        c = HB[Math.min(i + 2, HB.length - 1)];
+      return [
+        p,
+        i < 2 ? [(p[0] + b[0]) / 2, (p[1] + b[1]) / 2] : [0, 1].map(k => (9 * (p[k] + b[k]) - a[k] - c[k]) / 16),
+      ];
+    }),
     sec = [...HP.map(p => [-p[0], p[1]]), [0, 4.32], ...HP.slice().reverse()],
     K = sec.length;
   const arc = [0];
@@ -4380,35 +4430,37 @@ function mkTrain() {
     return 0.5;
   };
   // peinture : u = longueur, v = pourtour (gauche -> toit -> droite)
-  const W = 2048,
+  // trois images : couleur, lumière, rugosité (les vitres brillent plus que la caisse)
+  let W = 0;
+  const WG = matchMedia('(max-width:760px),(pointer:coarse)').matches ? 2048 : 4096,
     H = 1024,
-    paint = (len, f) => {
-      const mk = () => {
+    paint = (len, f, w = WG) => {
+      W = w;
+      const mk = c0 => {
           const c = document.createElement('canvas');
           c.width = W;
           c.height = H;
-          return c;
+          const g = c.getContext('2d', { willReadFrequently: true });
+          g.fillStyle = c0;
+          g.fillRect(0, 0, W, H);
+          return g;
         },
-        a = mk(),
-        b = mk(),
-        g = a.getContext('2d'),
-        e = b.getContext('2d');
-      e.fillStyle = '#000';
-      e.fillRect(0, 0, W, H);
+        g = mk('#000'),
+        e = mk('#000'),
+        q = mk('rgb(0,184,0)');
       const X = z => (z / len) * W,
         side = (g, fn) => {
           fn(y => vy(y) * H, 1);
           fn(y => H - vy(y) * H, -1);
         };
-      f(g, e, X, side);
-      const T = c => {
-        const t = new T3.CanvasTexture(c);
-        t.colorSpace = T3.SRGBColorSpace;
+      f(g, e, X, side, q);
+      return [g, e, q].map((x, i) => {
+        const t = new T3.CanvasTexture(x.canvas);
+        t.colorSpace = i < 2 ? T3.SRGBColorSpace : T3.NoColorSpace;
         t.anisotropy = 8;
         t.flipY = false;
         return t;
-      };
-      return [T(a), T(b)];
+      });
     };
   const rr = (g, x0, y0, x1, y1, r) => {
     const x = Math.min(x0, x1),
@@ -4418,148 +4470,451 @@ function mkTrain() {
     g.fill();
   };
   const { caisse: PRL, filets: RED, bande: INK, feuille: FEU, grille, toit } = REG.livree;
-  const base = (g, X, side, len) => {
+  const JUPE = '#3a4347',
+    VITRE = 'rgb(0,46,0)',
+    LM = 18, // motrice
+    LG = 3, // module technique entre la motrice et la première voiture
+    LC = (202 - 2 * LM - 2 * LG) / 9; // voiture
+  // gabarit du nez, relevé sur photo : face haute et franche, capot, pare-brise, front arrondi
+  const lit = (T, z) => {
+    let i = 1;
+    while (i < T.length - 1 && T[i][0] < z) i++;
+    const [a, b] = [T[i - 1], T[i]],
+      d = k => {
+        const q = T[Math.max(k - 1, 0)],
+          w = T[Math.min(k + 1, T.length - 1)];
+        return (w[1] - q[1]) / (w[0] - q[0]);
+      },
+      l = b[0] - a[0],
+      t = clamp((z - a[0]) / l, 0, 1),
+      u = 1 - t;
+    return a[1] * u * u * (1 + 2 * t) + b[1] * t * t * (3 - 2 * t) + l * t * u * (d(i - 1) * u - d(i) * t);
+  };
+  const HAUT = [
+      [0, 1.9],
+      [0.5, 2.06],
+      [1.2, 2.3],
+      [1.8, 2.6],
+      [2.6, 3.14],
+      [3.4, 3.62],
+      [4.2, 3.98],
+      [5, 4.21],
+      [5.8, 4.31],
+      [6.6, 4.32],
+      [8, 4.32],
+    ],
+    LARG = [
+      [0, 0.66],
+      [0.5, 0.75],
+      [1.2, 0.86],
+      [2, 0.935],
+      [3, 0.98],
+      [4.2, 1],
+      [9, 1],
+    ];
+  // [x, y] d'un point de la section (x0, y0 du profil courant) à z du bout du nez
+  const nez = (z, x0, y0) => {
+    const ty = (y0 - 0.28) / 4.04;
+    if (z >= 7) return [x0, y0];
+    const f = z < 0.55 ? Math.sqrt(Math.max(1 - (1 - z / 0.55) ** 2, 0)) : 1,
+      top = lit(HAUT, z),
+      bt = mix(0.55, 0.28, clamp(z / 2.2, 0, 1)),
+      y = bt + Math.pow(ty, mix(0.86, 1, clamp(z / 5, 0, 1))) * (top - bt),
+      // la cabine est un peu rentrée au-dessus des épaules
+      ep = 1 - 0.07 * clamp((y - 2.15) / 0.5, 0, 1) * clamp((z - 1.2) / 1.2, 0, 1) * clamp((5.9 - z) / 1.6, 0, 1);
+    return [x0 * lit(LARG, z) * f * ep, mix(0.66 + 1.05 * ty, y, f)];
+  };
+  // sur l'arrondi du bout, la peinture avance avec l'angle et non avec z : pas de détail écrasé
+  const RB = 0.55,
+    uDe = z => (z < RB ? (RB * Math.acos(1 - z / RB)) / 1.5708 : z),
+    zDe = u => (u < RB ? RB * (1 - Math.cos((u / RB) * 1.5708)) : u);
+  const base = (g, X, side, len, moteur) => {
     g.fillStyle = PRL;
     g.fillRect(0, 0, W, H);
     g.fillStyle = toit;
-    g.fillRect(0, vy(3.62) * H, W, H - 2 * vy(3.62) * H);
-    g.fillStyle = '#c9c4b4';
-    for (let z = 0.6; z < len; z += 2.2) g.fillRect(X(z), vy(4.1) * H, X(1.7), H - 2 * vy(4.1) * H);
-    side(g, (Y, s) => {
-      g.fillStyle = '#2b3136';
-      rr(g, 0, Y(0.28), W, Y(0.62), 0);
+    const x0 = moteur ? X(6.8) : 0;
+    g.fillRect(x0, vy(3.72) * H, W, H - 2 * vy(3.72) * H);
+    side(g, Y => {
+      const x1 = moteur ? X(6.6) : 0;
+      g.fillStyle = JUPE;
+      rr(g, x1, Y(0.28), W, Y(0.7), 0);
       g.fillStyle = RED;
-      rr(g, 0, Y(0.62), W, Y(0.72), 0);
-      g.strokeStyle = 'rgba(4,30,18,.35)';
-      g.lineWidth = 1.5;
-      for (let z = 2.9; z < len - 1; z += 2.95) {
-        g.beginPath();
-        g.moveTo(X(z), Y(0.72));
-        g.lineTo(X(z), Y(3.95));
-        g.stroke();
-      }
+      rr(g, x1, Y(0.7), W, Y(0.76), 0);
+      g.fillStyle = 'rgba(0,0,0,.35)';
+      rr(g, x0, Y(3.7), W, Y(3.72), 0);
     });
   };
-  const coach = paint(18.7, (g, e, X, side) => {
-    base(g, X, side, 18.7);
-    side(g, (Y, s) => {
+  // vue de face (x, y en mètres) projetée sur le nez : masque, pare-brise, phares, capot d'attelage
+  const PF = 220,
+    toileV = (l, h) => {
+      const c = document.createElement('canvas');
+      c.width = l;
+      c.height = h;
+      return c.getContext('2d', { willReadFrequently: true });
+    },
+    face = () => {
+      const T = [toileV(3 * PF, 4.4 * PF), toileV(3 * PF, 4.4 * PF), toileV(3 * PF, 4.4 * PF)];
+      for (const g of T) {
+        g.translate(1.5 * PF, 4.4 * PF);
+        g.scale(PF, -PF);
+        g.lineJoin = g.lineCap = 'round';
+      }
+      const [g, e, q] = T,
+        forme = (P, x = 1) => {
+          // courbe fermée lissée par les milieux
+          const p = new Path2D(),
+            n = P.length,
+            m = (a, b) => [((a[0] + b[0]) / 2) * x, (a[1] + b[1]) / 2];
+          p.moveTo(...m(P[n - 1], P[0]));
+          P.forEach((a, i) => p.quadraticCurveTo(a[0] * x, a[1], ...m(a, P[(i + 1) % n])));
+          p.closePath();
+          return p;
+        },
+        sym = P => [...P, ...P.map(([a, b]) => [-a, b]).reverse()],
+        trait = (p, c, l) => {
+          g.strokeStyle = c;
+          g.lineWidth = l;
+          g.stroke(p);
+        };
+      const masque = forme(
+        sym([
+          [0.3, 4.2],
+          [0.66, 4.0],
+          [0.88, 3.45],
+          [1.02, 2.85],
+          [1.17, 2.3],
+          [1.2, 1.86],
+          [0.92, 1.5],
+          [0.4, 1.27],
+        ]),
+      );
       g.fillStyle = INK;
-      rr(g, X(2.35), Y(1.02), X(17.9), Y(1.86), 16);
-      rr(g, X(0.5), Y(2.52), X(18.2), Y(3.3), 16);
-      for (let i = 0; i < 8; i++) {
-        const z = 2.65 + i * 1.89;
-        for (const [y0, y1, z0] of [
-          [1.12, 1.76, z],
-          [2.62, 3.2, z - (i ? 0 : 0)],
+      g.fill(masque);
+      q.fillStyle = 'rgb(0,100,0)';
+      q.fill(masque);
+      // pare-brise
+      const pb = new Path2D('M-.66 3.62Q0 3.7 .66 3.62L.86 2.66Q0 2.54 -.86 2.66Z'),
+        G = g.createLinearGradient(0, 2.6, 0, 3.65);
+      G.addColorStop(0, '#0b1216');
+      G.addColorStop(0.55, '#1f2d34');
+      G.addColorStop(1, '#33454d');
+      g.fillStyle = G;
+      g.fill(pb);
+      trait(pb, '#59666b', 0.018);
+      q.fillStyle = VITRE;
+      q.fill(pb);
+      // phare frontal
+      const fr = new Path2D('M-.42 3.84Q0 3.79 .42 3.84Q.3 4.05 0 4.06Q-.3 4.05 -.42 3.84Z');
+      g.fillStyle = '#26343a';
+      g.fill(fr);
+      trait(fr, '#59666b', 0.014);
+      q.fill(fr);
+      for (const x of [g, e]) {
+        x.fillStyle = x === g ? '#f4f6f4' : '#fff';
+        x.beginPath();
+        x.arc(0, 3.92, 0.075, 0, 7);
+        x.fill();
+      }
+      // plis du capot et prises d'air
+      trait(new Path2D('M-.93 2.6L-.55 2.32L.55 2.32L.93 2.6'), 'rgba(120,140,145,.35)', 0.012);
+      g.fillStyle = '#000';
+      for (const c of [-1, 1])
+        for (let i = 0; i < 6; i++)
+          for (let j = 0; j <= i; j++)
+            g.fillRect(c * (0.42 + i * 0.045) - 0.012, 2.42 + j * 0.03 - i * 0.012, 0.026, 0.017);
+      // feuille d'érable à la place du logo
+      g.save();
+      g.translate(0, 2.15);
+      g.scale(1, -1);
+      g.fillStyle = FEU;
+      leafPath(g, 0, 0, 0.13);
+      g.restore();
+      // phares en amande
+      for (const c of [-1, 1]) {
+        const A = [
+            [0.46, 1.8],
+            [0.62, 1.95],
+            [0.86, 2.1],
+            [1.12, 2.16],
+            [1.08, 1.94],
+            [0.82, 1.76],
+          ],
+          p = forme(A, c),
+          i = forme(
+            A.map(([a, b]) => [0.8 + (a - 0.8) * 0.72, 1.94 + (b - 1.94) * 0.66]),
+            c,
+          );
+        g.fillStyle = '#2c3a41';
+        g.fill(p);
+        trait(p, '#8b989c', 0.013);
+        q.fill(p);
+        g.fillStyle = '#9fb0b6';
+        g.fill(i);
+        e.fillStyle = '#23282a';
+        e.fill(i);
+        e.fillStyle = '#fff';
+        for (const [a, b] of [
+          [0.7, 1.93],
+          [0.88, 1.98],
         ]) {
-          const G = g.createLinearGradient(0, Y(y0), 0, Y(y1));
-          G.addColorStop(0, '#26343c');
-          G.addColorStop(1, '#52666f');
-          g.fillStyle = G;
-          rr(g, X(z0), Y(y0), X(z0 + 1.55), Y(y1), 12);
-          e.fillStyle = i % 5 === 3 ? '#c99a5a' : '#ffdca6';
-          rr(e, X(z0 + 0.04), Y(y0 + 0.04), X(z0 + 1.51), Y(y1 - 0.04), 10);
+          e.beginPath();
+          e.arc(a * c, b, 0.045, 0, 7);
+          e.fill();
         }
       }
-      // porte
-      g.fillStyle = RED;
-      rr(g, X(0.95), Y(0.6), X(1.95), Y(2.45), 10);
-      g.fillStyle = '#1d262b';
-      rr(g, X(1.18), Y(1.35), X(1.72), Y(2.2), 10);
-      e.fillStyle = '#ffe6bd';
-      rr(e, X(1.2), Y(1.38), X(1.7), Y(2.17), 8);
-      g.strokeStyle = 'rgba(20,25,28,.6)';
-      g.lineWidth = 3;
-      g.strokeRect(X(0.95), Math.min(Y(0.6), Y(2.45)), X(1), Math.abs(Y(2.45) - Y(0.6)));
-    });
-  });
-  const LM = 19.4,
-    mot = paint(LM, (g, e, X, side) => {
-      base(g, X, side, LM);
-      // nez : bande sombre fuyante, pare-brise, feux
-      side(g, (Y, s) => {
-        g.fillStyle = INK;
-        g.beginPath();
-        g.moveTo(X(2.2), Y(1.55));
-        g.lineTo(X(6.3), Y(2.25));
-        g.lineTo(X(LM), Y(2.52));
-        g.lineTo(X(LM), Y(3.3));
-        g.lineTo(X(8.6), Y(3.3));
-        g.quadraticCurveTo(X(5), Y(3.1), X(2.2), Y(1.55));
-        g.fill();
-        g.fillStyle = '#39454b';
-        for (let z = 12.6; z < 18.4; z += 1.95)
-          for (let y = 2.62; y < 3.2; y += 0.11) {
-            g.fillRect(X(z), Math.min(Y(y), Y(y + 0.05)), X(1.65), Math.abs(Y(y + 0.05) - Y(y)));
-          }
-        g.fillStyle = '#4a5a62';
-        rr(g, X(7.3), Y(2.6), X(8.35), Y(3.12), 12);
-        g.fillStyle = grille;
-        rr(g, X(8.9), Y(0.9), X(9.65), Y(2.4), 8);
-        g.fillStyle = RED;
-        g.beginPath();
-        g.moveTo(X(1.2), Y(0.62));
-        g.lineTo(X(LM), Y(0.62));
-        g.lineTo(X(LM), Y(0.72));
-        g.lineTo(X(3.4), Y(0.74));
-        g.closePath();
-        g.fill();
-        g.fillStyle = '#fbfdff';
-        e.fillStyle = '#ffffff';
-        for (const q of [g, e]) {
-          q.beginPath();
-          q.moveTo(X(1.0), Y(1.5));
-          q.lineTo(X(2.55), Y(1.95));
-          q.lineTo(X(2.45), Y(2.12));
-          q.lineTo(X(0.95), Y(1.68));
-          q.fill();
-        }
-        // feuille d'érable (dressée des deux côtés)
-        g.save();
-        g.translate(X(11.4), Y(1.6));
-        g.scale(X(1), Math.abs(Y(2.2) - Y(1.2)) * (s > 0 ? -1 : 1));
-        g.fillStyle = FEU;
-        leafPath(g, 0, 0, 1.12);
-        g.restore();
-      });
-      const c = H / 2;
-      g.fillStyle = PRL;
-      g.fillRect(0, 0, X(1.0), H);
-      g.fillRect(0, vy(2.6) * H, X(3.2), H - 2 * vy(2.6) * H);
-      g.fillStyle = '#0d1317';
-      g.beginPath();
-      g.moveTo(X(3.7), c - H * 0.112);
-      g.quadraticCurveTo(X(3.35), c, X(3.7), c + H * 0.112);
-      g.lineTo(X(6.5), c + H * 0.15);
-      g.quadraticCurveTo(X(6.95), c, X(6.5), c - H * 0.15);
-      g.closePath();
-      g.fill();
-      const G = g.createLinearGradient(X(3.7), 0, X(6.6), 0);
-      G.addColorStop(0, '#3c4e57');
-      G.addColorStop(1, '#131b20');
+      // essuie-glace
+      trait(new Path2D('M.12 2.5L-.3 3.05M.05 2.52L-.18 2.96'), '#05080a', 0.022);
+      trait(new Path2D('M-.52 3.28L-.12 2.74'), '#05080a', 0.026);
+      // capot d'attelage : pourtour et joint central
+      trait(
+        new Path2D('M-1 1.68Q0 1.76 1 1.68M-1 1.68Q-1.04 1.1 -.9 .74M1 1.68Q1.04 1.1 .9 .74M0 1.72L0 .6'),
+        'rgba(0,8,6,.75)',
+        0.016,
+      );
+      return T;
+    },
+    // vue de côté du nez (z, y) : jupe en vague, hublot de cabine, porte et trappes
+    PC = 170,
+    flanc = c => {
+      const T = [toileV(8.2 * PC, 4.4 * PC), null, toileV(8.2 * PC, 4.4 * PC)],
+        [g, , q] = T;
+      for (const x of [g, q]) {
+        x.translate(0, 4.4 * PC);
+        x.scale(PC, -PC);
+        x.lineJoin = 'round';
+      }
+      const vague = 'M8.3 .73L6.3 .73C5.6 .75 5.2 1.12 4.4 1.12C3.5 1.12 3 .74 2 .64Q1 .58 0 .6';
+      g.fillStyle = JUPE;
+      g.fill(new Path2D(vague + 'L0 0L8.3 0Z'));
+      g.strokeStyle = RED;
+      g.lineWidth = 0.06;
+      g.stroke(new Path2D(vague));
+      const t = (d, l = 0.014, k = 'rgba(0,10,7,.6)') => {
+        g.strokeStyle = k;
+        g.lineWidth = l;
+        g.stroke(new Path2D(d));
+      };
+      // hublot en goutte
+      for (const x of [g, q]) x.translate(-1.02, 0);
+      const h = new Path2D(
+        'M4.75 2.72Q5 3.2 5.5 3.28L5.78 3.28Q5.92 3.27 5.92 3.12L5.9 2.42Q5.88 2.26 5.7 2.3Q4.95 2.45 4.75 2.72Z',
+      );
+      g.fillStyle = INK;
+      g.fill(h);
+      g.strokeStyle = '#0a0f0e';
+      g.lineWidth = 0.07;
+      g.stroke(h);
+      const G = g.createLinearGradient(0, 2.4, 0, 3.2);
+      G.addColorStop(0, '#1a262c');
+      G.addColorStop(1, '#4b5f68');
+      g.save();
+      g.clip(h);
       g.fillStyle = G;
+      g.fillRect(5, 2.4, 0.84, 0.8);
+      g.restore();
+      q.fillStyle = VITRE;
+      q.fill(h);
+      // porte de service, trappes, main montoire
+      t('M7 .8L7 3.45L7.62 3.45L7.62 .8Z', 0.022);
+      t('M3.1 1.02L3.25 1.95L3.85 2L4 1.2Z M4.25 1.5h.4v.4h-.4Z M4.2 3.42h.45v.12h-.45Z');
+      t('M7.1 1.2V2.4M7.52 1.2V2.4', 0.03, '#a9b3b1');
+      // numéro
+      g.save();
+      g.translate(c > 0 ? 2.45 : 3.1, 1.5);
+      g.scale(c / 100, -1 / 100);
+      g.fillStyle = RED;
+      g.font = '700 26px Overpass,Arial,sans-serif';
+      g.fillText('1001', 0, 0);
+      g.restore();
+      return T;
+    };
+  const projette = (L, len) => {
+    // chaque point de la peinture du nez va chercher sa couleur dans la vue de face puis de côté
+    const F = face(),
+      C = [flanc(1), flanc(-1)],
+      px = g =>
+        g && { d: g.getImageData(0, 0, g.canvas.width, g.canvas.height).data, w: g.canvas.width, h: g.canvas.height },
+      f = F.map(px),
+      k = C.map(T => T.map(px)),
+      n = Math.ceil((6.85 / len) * W),
+      im = L.map(g => g.getImageData(0, 0, n, H)),
+      mets = (D, o, S, x, y) => {
+        x = Math.round(x);
+        y = Math.round(y);
+        if (!S || x < 0 || y < 0 || x >= S.w || y >= S.h) return;
+        const i = (y * S.w + x) * 4,
+          a = S.d[i + 3] / 255;
+        if (a) for (let q = 0; q < 3; q++) D[o + q] += (S.d[i + q] - D[o + q]) * a;
+      };
+    for (let v = 0; v < H; v++) {
+      const a = (v + 0.5) / H;
+      let j = 1;
+      while (j < K - 1 && va[j] < a) j++;
+      const t = (a - va[j - 1]) / (va[j] - va[j - 1]),
+        x0 = mix(sec[j - 1][0], sec[j][0], t),
+        y0 = mix(sec[j - 1][1], sec[j][1], t);
+      for (let u = 0; u < n; u++) {
+        const z = zDe(((u + 0.5) / W) * len),
+          [x, y] = nez(z, x0, y0),
+          o = (v * n + u) * 4;
+        for (let i = 0; i < 3; i++) {
+          mets(im[i].data, o, k[x0 < 0 ? 0 : 1][i], z * PC, (4.4 - y) * PC);
+          if (z < 5.4) mets(im[i].data, o, f[i], (x + 1.5) * PF, (4.4 - y) * PF);
+        }
+      }
+    }
+    L.forEach((g, i) => g.putImageData(im[i], 0, 0));
+  };
+  // échancrures des bogies : la caisse est percée
+  const perce = (g, X, side, z0, z1) => {
+    g.fillStyle = '#000';
+    g.globalCompositeOperation = 'destination-out';
+    side(g, Y => {
       g.beginPath();
-      g.moveTo(X(3.95), c - H * 0.095);
-      g.quadraticCurveTo(X(3.65), c, X(3.95), c + H * 0.095);
-      g.lineTo(X(6.3), c + H * 0.13);
-      g.quadraticCurveTo(X(6.6), c, X(6.3), c - H * 0.13);
-      g.closePath();
+      const a = Y(0.2),
+        b = Y(0.98),
+        d = X(0.4);
+      g.moveTo(X(z0) - d, a);
+      g.quadraticCurveTo(X(z0), b, X(z0) + d, b);
+      g.lineTo(X(z1) - d, b);
+      g.quadraticCurveTo(X(z1), b, X(z1) + d, a);
       g.fill();
     });
+    g.globalCompositeOperation = 'source-over';
+  };
+  const LV = LC - 0.55,
+    [coach, mot, tech] = (PEINT ||= [
+      paint(LV, (g, e, X, side, q) => {
+        base(g, X, side, LV);
+        side(g, (Y, s) => {
+          // joints de caisse
+          g.fillStyle = 'rgba(0,10,7,.45)';
+          for (const z of [2.05, 3.42, 16.5]) rr(g, X(z), Y(0.76), X(z + 0.02), Y(3.7), 0);
+          // baies : deux groupes par niveau, vitres séparées par de fins montants
+          const baies = (z0, n, l, y0, y1) => {
+            g.fillStyle = INK;
+            rr(g, X(z0 - 0.07), Y(y0 - 0.07), X(z0 + n * l - 0.01), Y(y1 + 0.07), 22);
+            for (let i = 0; i < n; i++) {
+              const a = X(z0 + i * l),
+                b = X(z0 + i * l + l - 0.08),
+                G = g.createLinearGradient(a, Y(y0), b, Y(y1));
+              G.addColorStop(0, '#1b272d');
+              G.addColorStop(0.55, '#33434a');
+              G.addColorStop(1, '#5a6d75');
+              g.fillStyle = G;
+              rr(g, a, Y(y0), b, Y(y1), 12);
+              q.fillStyle = VITRE;
+              rr(q, a, Y(y0), b, Y(y1), 12);
+              e.fillStyle = (i * 7 + n + (y0 > 2 ? 2 : 0)) % 6 === 3 ? '#b98d52' : '#ffdca6';
+              rr(e, a + 4, Y(y0 + 0.04), b - 4, Y(y1 - 0.04), 10);
+            }
+          };
+          baies(3.6, 3, 1.6, 1.16, 1.84);
+          baies(10.05, 4, 1.57, 1.16, 1.84);
+          baies(0.55, 1, 1.35, 2.64, 3.32);
+          baies(3.6, 4, 1.6, 2.64, 3.32);
+          baies(10.05, 4, 1.57, 2.64, 3.32);
+          // porte
+          g.fillStyle = RED;
+          rr(g, X(2.2), Y(0.62), X(3.3), Y(2.55), 12);
+          g.fillStyle = INK;
+          rr(g, X(2.52), Y(1.2), X(2.98), Y(2.36), 14);
+          q.fillStyle = VITRE;
+          rr(q, X(2.52), Y(1.2), X(2.98), Y(2.36), 14);
+          e.fillStyle = '#ffe6bd';
+          rr(e, X(2.55), Y(1.24), X(2.95), Y(2.32), 12);
+          g.fillStyle = 'rgba(20,25,28,.7)';
+          rr(g, X(2.74), Y(0.62), X(2.76), Y(2.55), 0);
+          rr(g, X(2.2), Y(0.6), X(3.3), Y(0.64), 0);
+          // afficheur de destination
+          const ec = (x, t, z, y, c, k) => {
+            x.save();
+            x.translate(X(z), Y(y));
+            x.scale(((s > 0 ? 1 : -1) * X(1)) / 100, ((s > 0 ? -1 : 1) * Math.abs(Y(2) - Y(1))) / 100);
+            x.fillStyle = k;
+            x.textAlign = 'center';
+            x.textBaseline = 'middle';
+            x.font = `700 ${c}px Overpass,Arial,sans-serif`;
+            x.fillText(t, 0, 0);
+            x.restore();
+          };
+          g.fillStyle = INK;
+          rr(g, X(8.6), Y(1.62), X(9.7), Y(1.94), 8);
+          for (const x of [g, e]) {
+            ec(x, 'Montréal', 9.15, 1.85, 13, '#ffb03a');
+            ec(x, 'Ottawa', 9.15, 1.7, 13, '#ffb03a');
+          }
+        });
+        // toit : longues nervures, presque invisibles
+        g.fillStyle = 'rgba(60,60,50,.16)';
+        for (const d of [0.43, 0.47, 0.53, 0.57]) g.fillRect(X(0.8), d * H, X(LV - 1.6), 3);
+        perce(g, X, side, 0, 1.75);
+        perce(g, X, side, LV - 1.75, LV);
+      }),
+      paint(LM - 0.35, (g, e, X, side, q) => {
+        base(g, X, side, LM - 0.35, 1);
+        side(g, (Y, s) => {
+          // flancs lisses : seulement les joints
+          g.fillStyle = 'rgba(0,10,7,.5)';
+          for (const z of [6.8, 17.2]) rr(g, X(z), Y(0.76), X(z + 0.025), Y(3.7), 0);
+          rr(g, X(6.8), Y(3.42), X(17.2), Y(3.44), 0);
+          // persiennes du toit
+          for (const z of [6.95, 8.5, 10.05, 11.6, 14.7])
+            for (let i = 0; i < 9; i++) {
+              g.fillStyle = 'rgba(50,54,48,.62)';
+              rr(g, X(z), Y(3.78 + i * 0.045), X(z + 1.4), Y(3.8 + i * 0.045), 0);
+            }
+          // feuille d'érable, dressée des deux côtés
+          g.save();
+          g.translate(X(10.6), Y(2.15));
+          g.scale(X(1), Math.abs(Y(2.2) - Y(1.2)) * (s > 0 ? -1 : 1));
+          g.fillStyle = FEU;
+          leafPath(g, 0, 0, 1.12);
+          g.restore();
+        });
+        projette([g, e, q], LM - 0.35);
+        // fosse du pantographe
+        g.fillStyle = '#23292b';
+        g.fillRect(X(13.15), 0.43 * H, X(1.4), 0.14 * H);
+        perce(g, X, side, 12.85, 16.65);
+      }),
+      paint(
+        LG + 0.04,
+        (g, e, X, side) => {
+          base(g, X, side, LG);
+          side(g, Y => {
+            g.fillStyle = 'rgba(0,10,7,.45)';
+            for (const [a, b, c, d] of [
+              [0.35, 1.05, 0.36, 3.3],
+              [2.3, 1.05, 2.31, 3.3],
+              [0.35, 3.28, 2.31, 3.3],
+              [0.35, 2.3, 2.31, 2.32],
+              [0.35, 1.05, 2.31, 1.07],
+            ])
+              rr(g, X(a), Y(b), X(c), Y(d), 0);
+          });
+          perce(g, X, side, 1.25, 4.6);
+        },
+        768,
+      ),
+    ]);
   const pm = (t, em) =>
     new T3.MeshPhysicalMaterial({
       map: t[0],
       emissiveMap: t[1],
+      roughnessMap: t[2],
       emissive: em,
       emissiveIntensity: 0.12,
-      roughness: 0.72,
+      roughness: 1,
       metalness: 0,
-      envMapIntensity: 0.32,
+      envMapIntensity: 0.55,
       clearcoat: 0.12,
       clearcoatRoughness: 0.55,
+      alphaTest: 0.5,
       side: T3.DoubleSide,
     });
   const gl = pm(coach, 0xffffff),
+    gt = pm(tech, 0),
     hd = pm(mot, 0xffffff),
     tl = pm(mot, 0xff1a10);
   hd.emissiveIntensity = 1.6;
@@ -4568,16 +4923,16 @@ function mkTrain() {
     stl = lam(0x8b8f91),
     gang = lam(0x2f3436),
     pn = lam(0x8d9599);
-  const loft = (zs, f, len) => {
+  const loft = (zs, f, len, U = z => z) => {
     const p = [],
       uv = [],
       ix = [];
     zs.forEach((z, i) => {
-      const [w, top, b, pw] = f(z);
+      const o = f(z);
       sec.forEach(([x, y], j) => {
-        const ty = (y - 0.28) / 4.04;
-        p.push(x * w, b + Math.pow(ty, pw) * (top - b), z - len / 2);
-        uv.push(z / len, va[j]);
+        if (typeof o === 'function') p.push(...o(x, y), z - len / 2);
+        else p.push(x * o[0], o[2] + ((y - 0.28) / 4.04) * (o[1] - o[2]), z - len / 2);
+        uv.push(U(z) / len, va[j]);
         if (i < zs.length - 1 && j < K - 1) {
           const q = i * K + j;
           ix.push(q, q + 1, q + K, q + 1, q + K + 1, q + K);
@@ -4591,25 +4946,26 @@ function mkTrain() {
     g.computeVertexNormals();
     return g;
   };
-  const ss = (a, b, x) => {
-    x = clamp((x - a) / (b - a), 0, 1);
-    return x * x * (3 - 2 * x);
-  };
-  // gabarit du nez : pointe basse, pare-brise fuyant
-  const nose = z => {
-    const k = clamp(z / 9.2, 0, 1),
-      w = mix(0.3, 1, Math.pow(Math.sin((clamp(z / 6.2, 0, 1) * Math.PI) / 2), 0.72)),
-      top = 1.12 + 3.2 * (0.42 * Math.pow(clamp(z / 3.6, 0, 1), 0.7) * 1 + 0.58 * ss(1.8, 9.0, z));
-    const f = z < 0.7 ? Math.sqrt(Math.max(1 - (1 - z / 0.7) ** 2, 0)) : 1,
-      bt = mix(0.5, 0.28, clamp(z / 1.6, 0, 1)),
-      tp = Math.min(top, 4.32);
-    return [w * mix(0.02, 1, f), mix(0.92, tp, f), mix(0.9, bt, f), mix(0.8, 1, k)];
-  };
   const wheel = (x, z) => new T3.CylinderGeometry(0.46, 0.46, 0.13, 20).rotateZ(Math.PI / 2).translate(x, 0.46, z),
     bogie = z => [
       ...[-1.5, 1.5].flatMap(d => [wheel(-0.75, z + d), wheel(0.75, z + d)]),
-      box(2.3, 0.28, 3.6, 0, 0.62, z),
+      box(2.1, 0.22, 3.5, 0, 0.62, z),
+      // longerons, boîtes d'essieu, ressorts et amortisseurs, visibles par les échancrures
+      ...[-1.12, 1.12].flatMap(x => [
+        box(0.12, 0.2, 3.3, x, 0.66, z),
+        ...[-1.5, 1.5].flatMap(d => [
+          box(0.18, 0.26, 0.34, x, 0.46, z + d),
+          new T3.CylinderGeometry(0.09, 0.09, 0.3, 10).translate(x, 0.74, z + d * 0.72),
+        ]),
+        new T3.CylinderGeometry(0.2, 0.2, 0.42, 14).translate(x * 0.93, 0.9, z),
+      ]),
     ];
+  // fond sombre au bout de chaque caisse, pour qu'on ne voie pas à travers le jour entre caisse et soufflet
+  const fond = z => {
+    const s = new T3.Shape(sec.map(([x, y]) => new T3.Vector2(x * 0.96, mix(0.28, y, 0.96))));
+    return new T3.ShapeGeometry(s).translate(0, 0, z);
+  };
+  const noir = new T3.MeshBasicMaterial({ color: 0x0b0e10, side: T3.DoubleSide });
   const mk = (len, kind) => {
     const c = new T3.Group(),
       A = (g, q) => {
@@ -4620,44 +4976,23 @@ function mkTrain() {
       },
       hf = len / 2;
     if (kind === 'm') {
-      const zs = [
-        0,
-        0.01,
-        0.03,
-        0.07,
-        0.13,
-        0.22,
-        0.34,
-        0.5,
-        0.7,
-        0.85,
-        1.2,
-        1.6,
-        2.1,
-        2.7,
-        3.3,
-        3.9,
-        4.5,
-        5.1,
-        5.7,
-        6.3,
-        7,
-        7.8,
-        8.6,
-        9.4,
-        12,
-        len,
-      ];
-      A(loft(zs, nose, len), hd);
-      c.userData.body = c.children[0];
+      const zs = Array.from({ length: 13 }, (_, i) => zDe((RB * i) / 12));
+      for (let z = 0.75; z < 7.1; z += 0.25) zs.push(z);
+      zs.push(11, len);
+      c.userData.body = A(
+        loft(zs, z => (x, y) => nez(z, x, y), len, uDe),
+        hd,
+      );
+      // dessous caréné : il ferme la caisse sous le nez et le premier bogie
       {
         const p = [],
           x = [],
-          Z = zs.filter(z => z <= 5.2);
+          Z = zs.filter(z => z <= 6.4);
         Z.forEach((z, i) => {
-          const [w, t, b] = nose(z);
-          for (const a of [-1.18, -0.6, 0, 0.6, 1.18])
-            p.push(a * w, b - 0.07 * (1 - Math.abs(a) / 1.18) * Math.min(1, z * 3), z - hf);
+          for (const a of [-1.18, -0.6, 0, 0.6, 1.18]) {
+            const [w, h] = nez(z, a, 0.28);
+            p.push(w, h - 0.07 * (1 - Math.abs(a) / 1.18) * Math.min(1, z * 3), z - hf);
+          }
           if (i)
             for (let j = 0; j < 4; j++) {
               const q = (i - 1) * 5 + j;
@@ -4668,30 +5003,10 @@ function mkTrain() {
         g.setAttribute('position', new T3.Float32BufferAttribute(p, 3));
         g.setIndex(x);
         g.computeVertexNormals();
-        A(
-          g,
-          new T3.MeshPhysicalMaterial({
-            color: REG.livree.caisse,
-            roughness: 0.46,
-            clearcoat: 1,
-            clearcoatRoughness: 0.05,
-            side: T3.DoubleSide,
-          }),
-        );
+        A(g, new T3.MeshStandardMaterial({ color: new T3.Color(JUPE), roughness: 0.6, side: T3.DoubleSide }));
       }
-      const cap = [];
-      const f = nose(0);
-      0;
-      A(
-        merge([
-          ...bogie(-hf + 5.2),
-          ...bogie(hf - 3.6),
-          box(2.2, 0.35, 5.2, 0, 0.42, 0.9),
-          box(1.6, 0.06, 0.1, 0, 0.3, -hf + 5.3),
-        ]),
-        und,
-      );
-      A(merge([box(1.5, 0.12, 1.8, 0, 4.34, hf - 7.4), box(1.3, 0.1, 2.6, 0, 4.35, hf - 2.6)]), pn);
+      A(merge([...bogie(-hf + 4.3), ...bogie(hf - 2.9), box(2.2, 0.35, 5.2, 0, 0.42, 0.9)]), und);
+      A(merge([box(0.9, 0.05, 0.9, 0, 4.33, hf - 3.8)]), pn);
       // pantographe
       const P = [],
         bar = (y0, z0, y1, z1, x, t) => {
@@ -4702,41 +5017,61 @@ function mkTrain() {
               .translate(x, (y0 + y1) / 2, (z0 + z1) / 2),
           );
         };
-      const z0 = hf - 5.6;
+      const z0 = hf - 4.1;
       bar(4.45, z0, 4.85, z0 + 1.3, 0, 0.1);
       bar(4.85, z0 + 1.3, 5.36, z0 + 0.1, -0.16, 0.06);
       bar(4.85, z0 + 1.3, 5.36, z0 + 0.1, 0.16, 0.06);
       P.push(
         box(1.65, 0.05, 0.09, 0, 5.38, z0 - 0.05),
         box(1.65, 0.05, 0.09, 0, 5.38, z0 + 0.25),
-        box(1.2, 0.1, 1.2, 0, 4.45, z0),
+        // cornes de l'archet, recourbées vers le bas
+        ...[-1, 1].flatMap(c => [
+          box(0.24, 0.045, 0.34, c * 0.93, 5.35, z0 + 0.1).translate(0, 0, 0),
+          box(0.05, 0.2, 0.05, c * 1.04, 5.25, z0 + 0.1),
+        ]),
+        box(1.0, 0.08, 1.0, 0, 4.43, z0),
       );
       const pq = A(merge(P), pn);
       pq.userData.pan = 1;
     } else {
-      A(
-        loft(
-          [0, 0.1, len / 2, len - 0.1, len],
-          z => {
-            const e = z === 0 || z === len ? 0.965 : 1;
-            return [e, mix(0.28, 4.32, e), 0.28, 1];
-          },
-          len,
-        ),
-        gl,
-      );
-      A(box(2.2, 0.36, len - 5, 0, 0.42, 0), und);
-      A(merge([box(1.25, 0.09, 3.4, 0, 4.34, -3.2), box(1.25, 0.09, 3.4, 0, 4.34, 3.6)]), pn);
+      // k : 0 voiture courante, -1 module technique devant, 1 derrière
+      const caisse = (l, z0, mat, a, b) => {
+        const q = A(
+          loft(
+            [0, 0.1, 0.18, l / 2, l - 0.18, l - 0.1, l],
+            z => {
+              const e = (z === 0 && a) || (z === l && b) ? 0.965 : 1;
+              return [e, mix(0.28, 4.32, e), 0.28];
+            },
+            l,
+          ),
+          mat,
+        );
+        q.position.z = z0;
+        return q;
+      };
+      if (kind === 'v') {
+        caisse(len, 0, gl, 1, 1);
+        A(box(2.2, 0.36, len - 5, 0, 0.42, 0), und);
+      } else {
+        const k = kind,
+          l = len - LG;
+        caisse(l, (-k * LG) / 2, gl, k > 0, k < 0);
+        const t = caisse(LG, (k * l) / 2, gt, 1, 0);
+        if (k > 0) t.rotation.y = Math.PI;
+        A(box(2.2, 0.36, l - 5, 0, 0.42, (-k * LG) / 2), und);
+        A(fond((k * l) / 2 - (k * LG) / 2), noir);
+      }
     }
     return c;
   };
   const g = new T3.Group(),
     cars = [],
-    lens = [LM, ...Array(9).fill(18.0), LM];
+    lens = [LM, LC + LG, ...Array(7).fill(LC), LC + LG, LM];
   let p = 0;
   lens.forEach((l, i) => {
     const e = i === 0 || i === 10,
-      c = mk(e ? l - 0.35 : l - 0.55, e ? 'm' : 'v');
+      c = mk(e ? l - 0.35 : l - 0.55, e ? 'm' : i === 1 ? -1 : i === 9 ? 1 : 'v');
     c.userData.off = p + l / 2;
     c.userData.rev = i === 10;
     if (i === 10) c.userData.body.material = tl;
@@ -4753,15 +5088,9 @@ function mkTrain() {
   const SF = 0.94,
     soufflet = loft(
       Array.from({ length: 15 }, (_, i) => i * 0.07),
-      (z, k = Math.round(z / 0.07) % 2 ? SF - 0.045 : SF) => [k, mix(0.5, 4.32, k), 0.5, 1],
+      (z, k = Math.round(z / 0.07) % 2 ? SF - 0.045 : SF) => [k, mix(0.5, 4.32, k), 0.5],
       0.98,
     );
-  // fond sombre au bout de chaque caisse, pour qu'on ne voie pas à travers le jour entre caisse et soufflet
-  const fond = z => {
-    const s = new T3.Shape(sec.map(([x, y]) => new T3.Vector2(x * 0.96, mix(0.28, y, 0.96))));
-    return new T3.ShapeGeometry(s).translate(0, 0, z);
-  };
-  const noir = new T3.MeshBasicMaterial({ color: 0x0b0e10, side: T3.DoubleSide });
   gang.side = T3.DoubleSide;
   cars.forEach((c, i) => {
     const e = i === 0 || i === 10,
@@ -4773,12 +5102,11 @@ function mkTrain() {
     const c = new T3.Group(),
       a = new T3.Mesh(soufflet, gang);
     c.add(a);
-    if ((i > 1 && i < 10) || 1) {
-      const b = new T3.Mesh(merge(bogie(0)), und);
-      b.castShadow = true;
-      if (i === 1 || i === 10) b.position.z = 0;
-      c.add(b);
-    }
+    const b = new T3.Mesh(merge(bogie(0)), und);
+    b.castShadow = true;
+    // aux bouts, le bogie porte la voiture sous le joint du module, pas sous l'attelage de la motrice
+    b.position.z = i === 1 ? LG + 0.2 : i === 10 ? -LG - 0.2 : 0;
+    c.add(b);
     c.userData.off = q;
     c.userData.rev = false;
     q += lens[i];
@@ -4788,7 +5116,7 @@ function mkTrain() {
   // abscisse des joints depuis l'avant : bout du nez, articulations, bout arrière
   const joints = [0];
   for (const l of lens) joints.push(joints[joints.length - 1] + l);
-  g.userData = { cars, joints, len: p, gl, mats: [gl, hd, tl] };
+  g.userData = { cars, joints, len: p, gl, mats: [gl, gt, hd, tl] };
   return g;
 }
 const train = mkTrain(),
@@ -5263,7 +5591,7 @@ function light() {
   X_.fog.value.set([1, 1.5, 1.7, 5.5][met], [0, 0, 0.0065, 0.0006][met], 0);
   sE.userData.gd.material.color.setRGB((gE(0) * I) / Math.PI, (gE(1) * I) / Math.PI, (gE(2) * I) / Math.PI);
   m.tree.map = season === 2 ? TS.bare : TS.dec;
-  for (const t of [train, onc]) t.userData.gl.emissiveIntensity = 0.1 + nightF * 0.35;
+  for (const t of [train, onc]) t.userData.gl.emissiveIntensity = 0.02 + nightF * 0.43;
   $('hro').textContent = Math.floor(hour) + (EN ? ':' : ' h ') + String(Math.round((hour % 1) * 60)).padStart(2, '0');
   evT = clamp(
     0.4 / Math.pow((0.22 * (E[1] * dim * Math.max(sd.y, 0) + Math.PI * av[1])) / Math.PI + 0.012, 0.86),
@@ -6617,7 +6945,8 @@ const qSet = v => {
   setInterval(() => {
     if (!$('pset').hidden)
       $('qin').textContent =
-        trad`Image calculée : ${rn.domElement.width} × ${rn.domElement.height} pixels` + (qF ? trad`, ${fr(1000 / qF)} images/s` : '');
+        trad`Image calculée : ${rn.domElement.width} × ${rn.domElement.height} pixels` +
+        (qF ? trad`, ${fr(1000 / qF)} images/s` : '');
   }, 500);
 }
 // au repos (train arrêté, hors visite, aucun geste depuis 1,5 s), 10 images/s suffisent : l'appareil chauffe moins et la batterie dure plus
@@ -6649,6 +6978,58 @@ window.__noloop || requestAnimationFrame(loop);
 // commandes pour les tests et les images (atelier.py)
 window.__ride = {
   pas: frame,
+  // contrôle : morceaux de route, talus ou pont dessinés dans le gabarit de la voie (±4,2 m, de 0,3 à 5,6 m au-dessus du rail)
+  async gabarit(c0, c1) {
+    const o = [];
+    for (let c = c0; c < c1; c++) {
+      await ready(c);
+      const g = build(c),
+        O = g.userData.o,
+        vu = new Set();
+      for (const q of g.children) {
+        if (q.material !== m.bank && q.material !== m.road && q.material !== m.chem) continue;
+        const P = q.geometry.attributes.position.array,
+          I = q.geometry.index ? q.geometry.index.array : null,
+          n = I ? I.length : P.length / 3;
+        for (let i = 0; i < n; i += 3) {
+          const [A, B, C] = [0, 1, 2].map(k => (I ? I[i + k] : i + k) * 3),
+            e = Math.max(
+              ...[0, 2].map(k => Math.max(P[A + k], P[B + k], P[C + k]) - Math.min(P[A + k], P[B + k], P[C + k])),
+            ),
+            N_ = clamp(Math.ceil(e / 1.5), 2, 40);
+          // triangle loin de la voie : rien à vérifier
+          const X = (P[A] + P[B] + P[C]) / 3 + O.x,
+            Y = O.y - (P[A + 2] + P[B + 2] + P[C + 2]) / 3;
+          let s0 = (c + 0.5) * CL,
+            p0;
+          for (let k = 0; k < 3; k++) {
+            p0 = at(s0);
+            s0 = clamp(s0 + (X - p0.x) * p0.hx + (Y - p0.y) * p0.hy, 0, L - 1);
+          }
+          p0 = at(s0);
+          if (Math.hypot(X - p0.x, Y - p0.y) > 6 + 1.5 * e) continue;
+          for (let u = 0; u <= N_; u++)
+            for (let v = 0; v <= N_ - u; v++) {
+              const f = k => P[C + k] + ((P[A + k] - P[C + k]) * u) / N_ + ((P[B + k] - P[C + k]) * v) / N_,
+                x = f(0) + O.x,
+                y = O.y - f(2),
+                z = f(1) + O.z;
+              let s = (c + 0.5) * CL;
+              for (let k = 0; k < 3; k++) {
+                const p = at(s);
+                s = clamp(s + (x - p.x) * p.hx + (y - p.y) * p.hy, 0, L - 1);
+              }
+              const p = at(s);
+              if (Math.hypot(x - p.x, y - p.y) < 4.2 && z > p.z + 0.3 && z < p.z + 5.6 && !inTun(s))
+                vu.add(Math.round(s / 10) * 10);
+            }
+        }
+      }
+      kill(g);
+      if (vu.size) o.push([c, Math.min(...vu), Math.max(...vu), vu.size]);
+    }
+    return o;
+  },
   joue: v => (play = !!v),
   async shot(s, n, k) {
     depFerme(true);
