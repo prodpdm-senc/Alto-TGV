@@ -1,6 +1,6 @@
 # Tracé Alto TGV Montréal Ottawa
 
-Visite 3D de ce que 184 km de TGV changeraient entre Montréal et Ottawa : tunnel, gare, routes et terres agricoles, sur un tracé hypothétique.
+Visite 3D de ce que 185 km de TGV changeraient entre Montréal et Ottawa : tunnel, gare, routes et terres agricoles, sur un tracé hypothétique.
 
 **Essayer : https://prodpdm-senc.github.io/Alto-TGV/**
 
@@ -28,12 +28,28 @@ Puis ouvrir http://localhost:8000.
 
 Site statique, sans compilation ni serveur.
 
+Ce dépôt est assemblé par un outil à partir d'un atelier séparé : les pages française et anglaise viennent d'une seule source, et `ride.js` est la réunion des fichiers de `moteur/`. Une correction faite ici serait donc écrasée à la publication suivante ; signaler plutôt un problème dans « Issues ».
+
 - `index.html`, `ride.js` : page et moteur 3D
+- `moteur/` : le même moteur, un sujet par fichier, à lire de préférence à `ride.js` ; `ordre.json` donne l'ordre d'assemblage
+- `tests/` : contrôles des données, des versions et des pages
 - `route.json`, `infra.json`, `roads.json` : tracé, ouvrages et routes
 - `agri.json` : passages agricoles et chemins de desserte
-- `land.png`, `elev.png`, `pk/` : occupation du sol, relief, bâtiments et images satellite
+- `land.webp`, `elev.webp`, `pk/` : occupation du sol, relief, bâtiments et images satellite
 - `en/` : pages en anglais, avec le même moteur et les mêmes données
 - `lib/` : three.js et police Overpass
+
+## Vérifier
+
+Avec Node 22 ou plus récent :
+
+    npm ci
+    npm run lint
+    npm test
+    npx playwright install chromium
+    npm run test:page
+
+Les mêmes contrôles passent sur GitHub à chaque envoi.
 
 ## Sources et licences
 

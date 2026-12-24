@@ -29,14 +29,22 @@ const classe = v => Math.max(0, CLASSES.findIndex(c => v <= c[0]));
 (async () => {
   let D;
   try {
-    const r = await fetch('donnees.json?v=906a7de8');
-    if (!r.ok) throw Error(r.status);
-    D = await r.json();
+    // deux nouvelles tentatives si le réseau flanche, comme dans le simulateur
+    for (let n = 0; !D; n++)
+      try {
+        const r = await fetch('donnees.json?v=906a7de8');
+        if (!r.ok) throw Error(r.status);
+        D = await r.json();
+      } catch (e) {
+        if (n === 2) throw e;
+        await new Promise(f => setTimeout(f, 700 * (n + 1)));
+      }
   } catch (e) {
     $('lk').textContent = trad`La carte n’a pas pu être chargée. Rechargez la page.`;
     $('voir').hidden = true;
     throw e;
   }
+  Object.assign(TYPES, D.sortes);
   const P = D.ligne.map(p => px(...p)), // un point aux D.pas mètres
     KM = ((P.length - 1) * D.pas) / 1000,
     xy = km => P[Math.max(0, Math.min(P.length - 1, Math.round((km * 1000) / D.pas)))],
@@ -45,7 +53,6 @@ const classe = v => Math.max(0, CLASSES.findIndex(c => v <= c[0]));
 
   // ---------- carte ----------
   const svg = $('map'),
-    O = P[0],
     trait = (q, c, w, x = '') =>
       `<polyline points="${pts(q)}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" vector-effect="non-scaling-stroke" ${x}/>`;
   svg.innerHTML =
@@ -61,7 +68,7 @@ const classe = v => Math.max(0, CLASSES.findIndex(c => v <= c[0]));
     '<g id="ici"><circle r="11" fill="#ffd23f" stroke="#12262c" stroke-width="3"/></g>';
   let cx, cy, k, cw, ch, KMIN;
   const G = D.gares.map(g => px(...g.ll)),
-    MPU = (40075016 * Math.cos((45.5 * Math.PI) / 180)) / PX; // mètres par unité
+    MPU = (40075016 * Math.cos(((D.lat ?? 45.5) * Math.PI) / 180)) / PX; // mètres par unité
   // le zoom de rue est réservé aux gares ; ailleurs, l'échelle reste celle d'un quartier
   const kmax = () => {
     const d = (Math.min(...G.map(g => Math.hypot(g[0] - cx, g[1] - cy))) * MPU) / 1000;
@@ -87,9 +94,9 @@ const classe = v => Math.max(0, CLASSES.findIndex(c => v <= c[0]));
         const s = 2 ** (Z - z) * 256;
         if (x * s < x1 && (x + w) * s > x0 && y * s < y1 && (y + h) * s > y0) veut.set(n, [z, x * s, y * s, w * s, h * s]);
       };
-    for (const l of D.fonds) if (l.z <= Math.max(10, zt + 0.6)) met(l.n, l.z, l.x, l.y, l.w / 256, l.h / 256);
+    for (const l of D.fonds) if (l.z <= Math.max(D.zmin ?? 10, zt + 0.6)) met(l.n, l.z, l.x, l.y, l.w / 256, l.h / 256);
     const z10 = D.fonds.find(l => l.z === 10);
-    if (x0 >= z10.x * 256 && y0 >= z10.y * 256 && x1 <= z10.x * 256 + z10.w && y1 <= z10.y * 256 + z10.h)
+    if (veut.has(z10.n) && x0 >= z10.x * 256 && y0 >= z10.y * 256 && x1 <= z10.x * 256 + z10.w && y1 <= z10.y * 256 + z10.h)
       for (const l of D.fonds) if (l.z < 10) veut.delete(l.n);
     for (const z in D.tuiles) if (+z <= zt + Math.min(1, Math.log2(devicePixelRatio || 1))) for (const [x, y] of D.tuiles[z]) met(`${z}_${x}_${y}`, +z, x * 4, y * 4, 4, 4);
     for (const [n, e] of F)
@@ -135,8 +142,10 @@ const classe = v => Math.max(0, CLASSES.findIndex(c => v <= c[0]));
     vue();
   }
   const VUES = { tout: () => cadre(boite(P)) };
-  ['mtl', 'lav', 'ott'].forEach((v, i) => (VUES[v] = () => (([cx, cy] = G[i]), (k = Math.min(cw, ch * 1.6) / (900 / MPU)), vue())));
+  (D.vues || ['mtl', 'lav', 'ott']).forEach((v, i) => (VUES[v] = () => (([cx, cy] = G[i]), (k = Math.min(cw, ch * 1.6) / (900 / MPU)), vue())));
   document.querySelectorAll('[data-v]').forEach(b => (b.onclick = VUES[b.dataset.v]));
+  // bouton sur une partie de la ligne : data-km="début,fin"
+  document.querySelectorAll('[data-km]').forEach(b => (b.onclick = () => cadre(boite(entre(...b.dataset.km.split(',').map(Number))))));
   $('emp').onchange = e => ($('cor').style.display = e.target.checked ? '' : 'none');
   // sans le tracé, on voit le fond de carte et le corridor dessous ; les gares restent comme repères
   $('tra').onchange = e => ($('lig').style.display = $('ici').style.display = e.target.checked ? '' : 'none');
@@ -227,7 +236,7 @@ const classe = v => Math.max(0, CLASSES.findIndex(c => v <= c[0]));
     })
     .join('');
   $('leg').innerHTML =
-    CLASSES.map((c, i) => `<span style="--c:${c[1]}">${i ? trad`${CLASSES[i - 1][0] + 1} à ${c[0]} km/h` : trad`Jusqu’à ${c[0]} km/h`}</span>`).join('') + `<span style="--c:#6b5b95">${trad`Corridor étudié`}</span>${trad`Pointillé : tunnel`}`;
+    CLASSES.map((c, i) => `<span style="--c:${c[1]}">${i ? trad`${CLASSES[i - 1][0] + 1} à ${c[0]} km/h` : trad`Jusqu’à ${c[0]} km/h`}</span>`).join('') + `<span style="--c:#6b5b95">${trad`Corridor étudié`}</span>${D.types.some(t => t[2] === 't') ? trad`Pointillé : tunnel` : ''}`;
 
   // ---------- profil de vitesse ----------
   const lire = (A, x) => {
@@ -248,7 +257,7 @@ const classe = v => Math.max(0, CLASSES.findIndex(c => v <= c[0]));
     const c = A => D.d.map((d, i) => X(Math.min(d, KM)).toFixed(1) + ',' + Y(A[i]).toFixed(1)).join(' ');
     let h = [0, 100, 200, 300].map(v => `<line x1="${g}" x2="${W - 10}" y1="${Y(v)}" y2="${Y(v)}" stroke="#ffffff2b"/><text x="${g - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join('');
     for (const [a, b, t] of D.types) h += `<rect x="${X(a)}" width="${Math.max(X(b) - X(a), 0.6)}" y="${bas + 5}" height="9" fill="${TYPES[t][1]}"/>`;
-    for (const g of D.gares) h += `<text x="${X(g.km)}" y="${H - 8}" text-anchor="${g.km < 1 ? 'start' : g.km > 170 ? 'end' : 'middle'}">${g.km > 1 && g.km < 20 && X(g.km) - X(0) < 80 ? '' : g.court}</text>`;
+    for (const g of D.gares) h += `<text x="${X(g.km)}" y="${H - 8}" text-anchor="${g.km < 1 ? 'start' : g.km > KM - 15 ? 'end' : 'middle'}">${g.km > 1 && g.km < 20 && X(g.km) - X(0) < 80 ? '' : g.court}</text>`;
     h += `<polyline points="${c(D.om)}" fill="none" stroke="#7cc4ff" stroke-width="2.5" stroke-dasharray="6 4"/><polyline points="${c(D.ex)}" fill="none" stroke="#ffd23f" stroke-width="2.5"/><line id="cur" y1="6" y2="${bas + 14}" stroke="#fff" stroke-width="2"/><circle id="cup" r="5" fill="#fff"/>`;
     $('prof').innerHTML = h;
     $('pos').style.cssText = `margin-left:${g - 8}px;width:calc(100% - ${g - 6}px)`;
@@ -256,11 +265,12 @@ const classe = v => Math.max(0, CLASSES.findIndex(c => v <= c[0]));
   const vers = e => (e.buttons || e.type === 'click') && choisir(((e.offsetX - X(0)) / (X(KM) - X(0))) * KM);
   $('prof').onclick = $('prof').onpointermove = vers;
   $('types').innerHTML = Object.entries(TYPES)
+    .filter(([t]) => D.types.some(q => q[2] === t))
     .map(([t, [n, c]]) => `<span style="--c:${c}">${n}${EN ? '' : ' '}: ${fr(D.types.reduce((s, q) => s + (q[2] === t ? q[1] - q[0] : 0), 0))} km</span>`)
     .join('');
 
   // ---------- position choisie, commune à la carte et au profil ----------
-  let km = 54.2;
+  let km = D.km ?? 54.2;
   function choisir(v) {
     km = Math.max(0, Math.min(KM, v));
     const s = D.secs.find(s => km <= s.b) || D.secs[D.secs.length - 1];
@@ -277,6 +287,7 @@ const classe = v => Math.max(0, CLASSES.findIndex(c => v <= c[0]));
     $('cup').setAttribute('cy', Y(lire(D.ex, km)));
     $('ici').setAttribute('transform', `translate(${xy(km)}) scale(${1 / k})`);
     history.replaceState(null, '', location.pathname + `#km=${km.toFixed(1)}`);
+    dispatchEvent(new CustomEvent('km', { detail: km }));
   }
   $('pos').max = KM;
   $('pos').oninput = e => choisir(+e.target.value);

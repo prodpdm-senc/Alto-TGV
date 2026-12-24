@@ -1,0 +1,16 @@
+{
+  "name": "alto-tgv",
+  "private": true,
+  "description": "Contrôles du site ; la page elle-même n'a besoin d'aucune installation",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint ride.js etude/etude.js",
+    "test": "node --test tests/fichiers.test.mjs",
+    "test:page": "node --test tests/page.test.mjs"
+  },
+  "devDependencies": {
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "playwright": "1.63.0"
+  }
+}
