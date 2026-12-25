@@ -162,9 +162,12 @@ function percee(s, oeil) {
   const origine = ovT.userData.o,
     uA = ovM.uniforms.A.value;
   ovM.uniforms.k.value = ovA;
+  const rame = at(clamp(sAbs, 0, longLigne - 1)),
+    ech = Math.max(1, Math.hypot(rame.x - oeil.x, rame.y - oeil.y, rame.z - oeil.z) / 700);
+  ovM.uniforms.ech.value = ech;
   ovT.position.set(origine.x - oeil.x, origine.z - oeil.z, -(origine.y - oeil.y));
   for (let i = 0; i < NA; i++) {
-    const z = clamp(sAbs + (i - (NA >> 1)) * 90, TM, LAV - 20),
+    const z = clamp(sAbs + (i - (NA >> 1)) * 90 * ech, TM, LAV - 20),
       pt = at(z);
     uA[i].set(pt.x - oeil.x, gnd(z, 0) - oeil.z, -(pt.y - oeil.y), ovW(z));
   }

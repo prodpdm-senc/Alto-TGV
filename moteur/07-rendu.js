@@ -115,19 +115,20 @@ const ovM = new T3.ShaderMaterial({
     cw: X_.cw,
     px: X_.px,
     k: { value: 0 },
+    ech: { value: 1 }, // vue reculée : la coupe porte plus loin
     A: { value: Array.from({ length: 33 }, () => new T3.Vector4()) },
   },
   vertexShader: 'varying vec2 uv_;void main(){uv_=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader:
     'varying vec2 uv_;' +
     POS +
-    `uniform sampler2D tO;uniform mat4 cw;uniform vec2 px;uniform float k;uniform vec4 A[33];
+    `uniform sampler2D tO;uniform mat4 cw;uniform vec2 px;uniform float k,ech;uniform vec4 A[33];
 void main(){vec4 o=texture2D(tO,uv_);if(o.a<.02)discard;float z=texture2D(tD,uv_).r;if(z>=1.)discard;vec3 v=vp(uv_),p=(cw*vec4(v,0.)).xyz;float d=1e9,g=0.;
 for(int i=0;i<32;i++){vec2 a=A[i].xz,b=A[i+1].xz-a;float l=dot(b,b);if(l<1.)continue;float t=clamp(dot(p.xz-a,b)/l,0.,1.),q=length(p.xz-a-b*t)-mix(A[i].w,A[i+1].w,t);if(q<d){d=q;g=mix(A[i].y,A[i+1].y,t);}}
 float w=fwidth(d),L=length(v),h=smoothstep(5.,8.,p.y-g),m=max(1.-smoothstep(-.5,.5+w,d),h*(1.-smoothstep(90.,130.,d)));
 float e=abs(vp(uv_+vec2(px.x,0.)).z+vp(uv_-vec2(px.x,0.)).z-2.*v.z)+abs(vp(uv_+vec2(0.,px.y)).z+vp(uv_-vec2(0.,px.y)).z-2.*v.z);
-float ar=smoothstep(.03,.07,e/L)*h,bd=(1.-smoothstep(w,w*2.2,abs(d)))*(1.-h);vec3 c=mix(o.rgb,vec3(.93,.98,1.),max(ar*.22,bd*.85));
-gl_FragColor=vec4(c,o.a*k*m*mix(${REG.tunnel.sol.toFixed(2)},${REG.tunnel.batiments.toFixed(2)},h)*(1.-smoothstep(1100.,1500.,L)));}`,
+float ar=smoothstep(.03,.07,e/L)*h,bd=(1.-smoothstep(w,w*2.2,abs(d)))*(1.-h);vec3 c=mix(o.rgb,vec3(.93,.98,1.),max(ar*.22,bd*.85/(ech*ech)));
+gl_FragColor=vec4(c,o.a*k*m*mix(${REG.tunnel.sol.toFixed(2)},${REG.tunnel.batiments.toFixed(2)},h)*(1.-smoothstep(1100.*ech,1500.*ech,L)));}`,
 });
 let rtO = null,
   rtM = null,

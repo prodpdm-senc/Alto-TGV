@@ -7,6 +7,7 @@ let marche = sim(op),
   rate = 1,
   mode = 'chase',
   yaw = 0,
+  dansAxe = false, // drone derrière la rame, dans l'axe de la voie (écran vertical)
   pit = 0,
   zoom = 1,
   hour = REG.depart.heure,
@@ -50,6 +51,7 @@ const mark = () => {
 function setCam(vue) {
   mode = vue;
   yaw = pit = 0;
+  dansAxe = false;
   zoom = 1;
   mark();
 }

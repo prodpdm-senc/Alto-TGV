@@ -62,7 +62,7 @@ function placeCamera({ dt, all, at, atT, gA, s, v: vitesse, tun }) {
         pt = at(s - 60, 0, 0),
         dp = prof(PS(clamp(s - 60, 1, longLigne - 1))) * tK,
         recul = au ? (REG.tunnel.distance + dp * 1.5) * Math.max(zoom, 0.35) : REG.drone.distance * zoom,
-        cap = Math.atan2(pt.hx, pt.hy) + Math.PI + (au ? 0.95 : 0.5) + yaw + Math.sin(wall * 0.03) * 0.25,
+        cap = Math.atan2(pt.hx, pt.hy) + Math.PI + (au ? 0.95 : dansAxe ? 0 : 0.5) + yaw + Math.sin(wall * 0.03) * (dansAxe ? 0.04 : 0.25),
         angle = clamp((au ? REG.tunnel.angle : REG.drone.angle + 0.3 * tK) + pit, 0.08, 1.45),
         gz = Math.max(pt.z, pt.gd),
         x = pt.x + Math.sin(cap) * Math.cos(angle) * recul,

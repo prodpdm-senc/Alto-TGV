@@ -1,5 +1,5 @@
 // ---------- arrêts de la visite guidée ----------
-// s : abscisse en m (négative : depuis Ottawa). zoom, haut : distance et hauteur du drone.
+// s : abscisse en m (négative : depuis Ottawa). zoom, haut : distance et hauteur du drone. tour : angle autour de la rame (3,14 : vue de l'avant).
 // {…} : chiffres calculés, voir CHIFFRES dans moteur/24-visite.js. `verif` : ce que `atelier.py test` contrôle dans les données.
 const ARRETS = [
   {
@@ -12,12 +12,13 @@ const ARRETS = [
     verif: { viaducKm: 1 },
   },
   {
-    s: 14680,
-    zoom: 0.62,
-    haut: 0.12,
-    titre: 'Sous la ville',
+    s: 3300,
+    zoom: 5.2,
+    haut: -0.24,
+    tour: 3.24,
+    titre: 'Sous le mont Royal',
     texte:
-      'Du km 1 au km {finTunnel}, la voie est en tunnel : {kmTunnel} km sans occuper la surface. Elle ressort ici, à Laval.',
+      'Du km 1 au km {finTunnel}, la voie est en tunnel : {kmTunnel} km sans occuper la surface. Ici, elle passe jusqu’à {profMont} m sous le flanc du mont Royal.',
   },
   {
     s: 15640,

@@ -6,7 +6,7 @@ const $ = i => document.getElementById(i),
 // ---------- langue : français, ou anglais sous /en/ ----------
 // trad`Arrêt ${i} sur ${n}` et dico('Mirabel') cherchent leur traduction dans sim/anglais.json, section « moteur »
 const EN = document.documentElement.lang === 'en',
-  MOTS = {"Recharger":"Reload","Chargement du relief… {0} Mo":"Loading terrain… {0} MB","Le relief n’a pas pu être chargé. Vérifiez la connexion, puis rechargez la page.":"The terrain could not be loaded. Check your connection, then reload the page.","Ce navigateur ne peut pas afficher la 3D. Essayez-en un autre, ou activez WebGL.":"This browser cannot display 3D. Try another one, or turn on WebGL.","L’affichage 3D s’est interrompu.":"The 3D display was interrupted.","Pont agricole":"Farm overpass","Boviduc":"Cattle underpass","Pause":"Pause","Rouler":"Run","minutes":"minutes","De Montréal à Ottawa, avec 5 min d’arrêt à Laval, à {0} km/h au plus.":"From Montréal to Ottawa, with a 5 min stop at Laval, at {0} km/h at most.","De Montréal à Ottawa, sans arrêt, à {0} km/h au plus.":"From Montréal to Ottawa, non-stop, at {0} km/h at most.","Ligne en tunnel":"Line in tunnel","Ligne sur viaducs et ponts":"Line on viaducts and bridges","Ligne au sol":"Line at ground level","Croisements de routes avec un pont":"Road crossings with a bridge","{0} sur {1}":"{0} of {1}","En gare de Laval, départ dans {0} s":"At Laval station, departing in {0} s",", à {0} m sous terre":", {0} m underground","Replier la minimap":"Collapse minimap","Ouvrir la minimap":"Open minimap","Carte":"Map","Chargement du paysage…":"Loading scenery…","La voie coupe des champs en deux sur {0} km, entre Mirabel et l’Est ontarien. {1} boviducs, {2} ponts agricoles et {3} km de chemins les relient. Un champ coupé est en moyenne à {4} m d’un passage, contre {5} m avec les routes seules. La ligne occupe environ {6} ha de terres agricoles. Le tracé a été décalé de 147 m au plus pour suivre les limites de champs là où les courbes le permettent : environ un quart de terres séparées en moins.":"The line splits fields for {0} km, between Mirabel and Eastern Ontario. {1} cattle underpasses, {2} farm overpasses and {3} km of lanes reconnect them. A split field is on average {4} m from a crossing, compared with {5} m using roads alone. The line occupies about {6} ha of farmland. The route was shifted by up to 147 m to follow field edges where the curves allow it: about a quarter less land cut off.","Voir les {0} passages agricoles":"See the {0} farm crossings","Pont agricole de 5 m":"5 m wide farm overpass","Boviduc de {0} m, hauteur libre {1} m":"{0} m wide cattle underpass, {1} m clearance","Arrêt {0} sur {1} · km {2}":"Stop {0} of {1} · km {2}","Suivant":"Next","Terminer":"Finish","{0} arrêts, environ 3 minutes":"{0} stops, about 3 minutes","Image calculée : {0} × {1} pixels":"Rendered image: {0} × {1} pixels",", {0} images/s":", {0} frames/s","Poursuite":"Chase","Drone":"Drone","Cinéma":"Cinema","Mirabel":"Mirabel","Argenteuil":"Argenteuil","Est ontarien":"Eastern Ontario","Mont Royal":"Mount Royal","Fleuve Saint-Laurent":"St. Lawrence River","Canal de Lachine":"Lachine Canal","Griffintown":"Griffintown","Centre-ville de Montréal":"Downtown Montréal","Rivière des Prairies":"Rivière des Prairies","Laval":"Laval","Rivière des Mille Îles":"Rivière des Mille Îles","Boisbriand":"Boisbriand","Sainte-Thérèse":"Sainte-Thérèse","Aéroport de Mirabel":"Mirabel Airport","Saint-André-d’Argenteuil":"Saint-André-d’Argenteuil","Rivière des Outaouais":"Ottawa River","Carillon":"Carillon","Pointe-Fortune":"Pointe-Fortune","Vankleek Hill":"Vankleek Hill","Casselman":"Casselman","Limoges":"Limoges","Centre-ville d’Ottawa":"Downtown Ottawa","Montréal, Bassin Peel":"Montréal, Peel Basin","Tunnel sous Montréal":"Tunnel under Montréal","Laval, autoroutes 15, 440 et 13":"Laval, highways 15, 440 and 13","Boisbriand et Sainte-Thérèse":"Boisbriand and Sainte-Thérèse","Saint-Hermas et Argenteuil":"Saint-Hermas and Argenteuil","Est ontarien, après la rivière des Outaouais":"Eastern Ontario, past the Ottawa River","Est ontarien, avant la rivière des Outaouais":"Eastern Ontario, before the Ottawa River","Plaine de l’Est ontarien":"Eastern Ontario plain","Banlieue est d’Ottawa":"Ottawa’s eastern suburbs","Voie VIA existante, arrivée à Ottawa":"Existing VIA track, arriving in Ottawa","Voie VIA existante, départ d’Ottawa":"Existing VIA track, leaving Ottawa","Départ au bassin Peel":"Departure from Peel Basin","La ligne quitte Montréal sur un viaduc de 1 km, puis passe en tunnel. Ottawa est à 185 km.":"The line leaves Montréal on a 1 km viaduct, then enters a tunnel. Ottawa is 185 km away.","Sous la ville":"Under the city","Du km 1 au km {finTunnel}, la voie est en tunnel : {kmTunnel} km sans occuper la surface. Elle ressort ici, à Laval.":"From km 1 to km {finTunnel}, the line is in a tunnel: {kmTunnel} km without taking up space on the surface. It comes out here, in Laval.","Une gare au milieu de l’autoroute":"A station in the middle of the highway","La gare de Laval tient dans le terre-plein de l’autoroute 15. Chaque chaussée s’écarte d’environ 2 m pour lui faire place.":"Laval station fits in the median of Highway 15. Each roadway shifts by about 2 m to make room for it.","Relier les champs coupés en deux":"Reconnecting split fields","À Mirabel, le tracé suit les limites de champs quand la courbe le permet. Là où il coupe un champ, un pont agricole laisse passer la machinerie.":"In Mirabel, the route follows field edges where the curve allows it. Where it splits a field, a farm overpass lets machinery across.","Un boviduc sous la voie":"A cattle underpass","Quand le remblai est assez haut, le passage se fait en dessous. Celui-ci mesure 5 m de large et 4,5 m de haut, pour les animaux et une partie de la machinerie.":"Where the embankment is high enough, the crossing goes underneath. This one is 5 m wide and 4.5 m high, for livestock and some machinery.","Traverser l’Outaouais":"Crossing the Ottawa River","Un viaduc de 2 km franchit la rivière des Outaouais et ses abords, puis la ligne entre en Ontario.":"A 2 km viaduct spans the Ottawa River and its banks, then the line enters Ontario.","La plaine de l’Est ontarien":"The Eastern Ontario plain","C’est ici que l’agriculture est la plus touchée. Avec les {passages} passages de la ligne, un champ coupé est en moyenne à {accesApres} m d’un accès, au lieu de {accesAvant} m.":"This is where farming is most affected. With the line’s {passages} crossings, a split field is on average {accesApres} m from an access point, instead of {accesAvant} m.","Ottawa en {minutes} minutes":"Ottawa in {minutes} minutes","La ligne rejoint la voie de VIA Rail jusqu’à la gare d’Ottawa. Vous pouvez maintenant faire le trajet, ou consulter l’impact en chiffres.":"The line joins the VIA Rail track into Ottawa station. You can now take the trip, or look at the impact in numbers."};
+  MOTS = {"Recharger":"Reload","Chargement du relief… {0} Mo":"Loading terrain… {0} MB","Le relief n’a pas pu être chargé. Vérifiez la connexion, puis rechargez la page.":"The terrain could not be loaded. Check your connection, then reload the page.","Ce navigateur ne peut pas afficher la 3D. Essayez-en un autre, ou activez WebGL.":"This browser cannot display 3D. Try another one, or turn on WebGL.","L’affichage 3D s’est interrompu.":"The 3D display was interrupted.","Pont agricole":"Farm overpass","Boviduc":"Cattle underpass","Pause":"Pause","Rouler":"Run","minutes":"minutes","De Montréal à Ottawa, avec 5 min d’arrêt à Laval, à {0} km/h au plus.":"From Montréal to Ottawa, with a 5 min stop at Laval, at {0} km/h at most.","De Montréal à Ottawa, sans arrêt, à {0} km/h au plus.":"From Montréal to Ottawa, non-stop, at {0} km/h at most.","Ligne en tunnel":"Line in tunnel","Ligne sur viaducs et ponts":"Line on viaducts and bridges","Ligne au sol":"Line at ground level","Croisements de routes avec un pont":"Road crossings with a bridge","{0} sur {1}":"{0} of {1}","En gare de Laval, départ dans {0} s":"At Laval station, departing in {0} s",", à {0} m sous terre":", {0} m underground","Replier la minimap":"Collapse minimap","Ouvrir la minimap":"Open minimap","Carte":"Map","Chargement du paysage…":"Loading scenery…","La voie coupe des champs en deux sur {0} km, entre Mirabel et l’Est ontarien. {1} boviducs, {2} ponts agricoles et {3} km de chemins les relient. Un champ coupé est en moyenne à {4} m d’un passage, contre {5} m avec les routes seules. La ligne occupe environ {6} ha de terres agricoles. Le tracé a été décalé de 147 m au plus pour suivre les limites de champs là où les courbes le permettent : environ un quart de terres séparées en moins.":"The line splits fields for {0} km, between Mirabel and Eastern Ontario. {1} cattle underpasses, {2} farm overpasses and {3} km of lanes reconnect them. A split field is on average {4} m from a crossing, compared with {5} m using roads alone. The line occupies about {6} ha of farmland. The route was shifted by up to 147 m to follow field edges where the curves allow it: about a quarter less land cut off.","Voir les {0} passages agricoles":"See the {0} farm crossings","Pont agricole de 5 m":"5 m wide farm overpass","Boviduc de {0} m, hauteur libre {1} m":"{0} m wide cattle underpass, {1} m clearance","Arrêt {0} sur {1} · km {2}":"Stop {0} of {1} · km {2}","Suivant":"Next","Terminer":"Finish","{0} arrêts, environ 3 minutes":"{0} stops, about 3 minutes","Image calculée : {0} × {1} pixels":"Rendered image: {0} × {1} pixels",", {0} images/s":", {0} frames/s","Poursuite":"Chase","Drone":"Drone","Cinéma":"Cinema","Mirabel":"Mirabel","Argenteuil":"Argenteuil","Est ontarien":"Eastern Ontario","Mont Royal":"Mount Royal","Fleuve Saint-Laurent":"St. Lawrence River","Canal de Lachine":"Lachine Canal","Griffintown":"Griffintown","Centre-ville de Montréal":"Downtown Montréal","Rivière des Prairies":"Rivière des Prairies","Laval":"Laval","Rivière des Mille Îles":"Rivière des Mille Îles","Boisbriand":"Boisbriand","Sainte-Thérèse":"Sainte-Thérèse","Aéroport de Mirabel":"Mirabel Airport","Saint-André-d’Argenteuil":"Saint-André-d’Argenteuil","Rivière des Outaouais":"Ottawa River","Carillon":"Carillon","Pointe-Fortune":"Pointe-Fortune","Vankleek Hill":"Vankleek Hill","Casselman":"Casselman","Limoges":"Limoges","Centre-ville d’Ottawa":"Downtown Ottawa","Montréal, Bassin Peel":"Montréal, Peel Basin","Tunnel sous Montréal":"Tunnel under Montréal","Laval, autoroutes 15, 440 et 13":"Laval, highways 15, 440 and 13","Boisbriand et Sainte-Thérèse":"Boisbriand and Sainte-Thérèse","Saint-Hermas et Argenteuil":"Saint-Hermas and Argenteuil","Est ontarien, après la rivière des Outaouais":"Eastern Ontario, past the Ottawa River","Est ontarien, avant la rivière des Outaouais":"Eastern Ontario, before the Ottawa River","Plaine de l’Est ontarien":"Eastern Ontario plain","Banlieue est d’Ottawa":"Ottawa’s eastern suburbs","Voie VIA existante, arrivée à Ottawa":"Existing VIA track, arriving in Ottawa","Voie VIA existante, départ d’Ottawa":"Existing VIA track, leaving Ottawa","Départ au bassin Peel":"Departure from Peel Basin","La ligne quitte Montréal sur un viaduc de 1 km, puis passe en tunnel. Ottawa est à 185 km.":"The line leaves Montréal on a 1 km viaduct, then enters a tunnel. Ottawa is 185 km away.","Sous le mont Royal":"Under Mount Royal","Du km 1 au km {finTunnel}, la voie est en tunnel : {kmTunnel} km sans occuper la surface. Ici, elle passe jusqu’à {profMont} m sous le flanc du mont Royal.":"From km 1 to km {finTunnel}, the line is in a tunnel: {kmTunnel} km without taking up space on the surface. Here it runs up to {profMont} m below the slope of Mount Royal.","Une gare au milieu de l’autoroute":"A station in the middle of the highway","La gare de Laval tient dans le terre-plein de l’autoroute 15. Chaque chaussée s’écarte d’environ 2 m pour lui faire place.":"Laval station fits in the median of Highway 15. Each roadway shifts by about 2 m to make room for it.","Relier les champs coupés en deux":"Reconnecting split fields","À Mirabel, le tracé suit les limites de champs quand la courbe le permet. Là où il coupe un champ, un pont agricole laisse passer la machinerie.":"In Mirabel, the route follows field edges where the curve allows it. Where it splits a field, a farm overpass lets machinery across.","Un boviduc sous la voie":"A cattle underpass","Quand le remblai est assez haut, le passage se fait en dessous. Celui-ci mesure 5 m de large et 4,5 m de haut, pour les animaux et une partie de la machinerie.":"Where the embankment is high enough, the crossing goes underneath. This one is 5 m wide and 4.5 m high, for livestock and some machinery.","Traverser l’Outaouais":"Crossing the Ottawa River","Un viaduc de 2 km franchit la rivière des Outaouais et ses abords, puis la ligne entre en Ontario.":"A 2 km viaduct spans the Ottawa River and its banks, then the line enters Ontario.","La plaine de l’Est ontarien":"The Eastern Ontario plain","C’est ici que l’agriculture est la plus touchée. Avec les {passages} passages de la ligne, un champ coupé est en moyenne à {accesApres} m d’un accès, au lieu de {accesAvant} m.":"This is where farming is most affected. With the line’s {passages} crossings, a split field is on average {accesApres} m from an access point, instead of {accesAvant} m.","Ottawa en {minutes} minutes":"Ottawa in {minutes} minutes","La ligne rejoint la voie de VIA Rail jusqu’à la gare d’Ottawa. Vous pouvez maintenant faire le trajet, ou consulter l’impact en chiffres.":"The line joins the VIA Rail track into Ottawa station. You can now take the trip, or look at the impact in numbers."};
 const dico = cle => {
   if (!EN) return cle;
   if (MOTS[cle] == null) console.error('sans traduction : ' + cle);
@@ -110,7 +110,7 @@ const REG = {
 };
 
 // ---------- arrêts de la visite guidée ----------
-// s : abscisse en m (négative : depuis Ottawa). zoom, haut : distance et hauteur du drone.
+// s : abscisse en m (négative : depuis Ottawa). zoom, haut : distance et hauteur du drone. tour : angle autour de la rame (3,14 : vue de l'avant).
 // {…} : chiffres calculés, voir CHIFFRES dans moteur/24-visite.js. `verif` : ce que `atelier.py test` contrôle dans les données.
 const ARRETS = [
   {
@@ -123,12 +123,13 @@ const ARRETS = [
     verif: { viaducKm: 1 },
   },
   {
-    s: 14680,
-    zoom: 0.62,
-    haut: 0.12,
-    titre: 'Sous la ville',
+    s: 3300,
+    zoom: 5.2,
+    haut: -0.24,
+    tour: 3.24,
+    titre: 'Sous le mont Royal',
     texte:
-      'Du km 1 au km {finTunnel}, la voie est en tunnel : {kmTunnel} km sans occuper la surface. Elle ressort ici, à Laval.',
+      'Du km 1 au km {finTunnel}, la voie est en tunnel : {kmTunnel} km sans occuper la surface. Ici, elle passe jusqu’à {profMont} m sous le flanc du mont Royal.',
   },
   {
     s: 15640,
@@ -1117,19 +1118,20 @@ const ovM = new T3.ShaderMaterial({
     cw: X_.cw,
     px: X_.px,
     k: { value: 0 },
+    ech: { value: 1 }, // vue reculée : la coupe porte plus loin
     A: { value: Array.from({ length: 33 }, () => new T3.Vector4()) },
   },
   vertexShader: 'varying vec2 uv_;void main(){uv_=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader:
     'varying vec2 uv_;' +
     POS +
-    `uniform sampler2D tO;uniform mat4 cw;uniform vec2 px;uniform float k;uniform vec4 A[33];
+    `uniform sampler2D tO;uniform mat4 cw;uniform vec2 px;uniform float k,ech;uniform vec4 A[33];
 void main(){vec4 o=texture2D(tO,uv_);if(o.a<.02)discard;float z=texture2D(tD,uv_).r;if(z>=1.)discard;vec3 v=vp(uv_),p=(cw*vec4(v,0.)).xyz;float d=1e9,g=0.;
 for(int i=0;i<32;i++){vec2 a=A[i].xz,b=A[i+1].xz-a;float l=dot(b,b);if(l<1.)continue;float t=clamp(dot(p.xz-a,b)/l,0.,1.),q=length(p.xz-a-b*t)-mix(A[i].w,A[i+1].w,t);if(q<d){d=q;g=mix(A[i].y,A[i+1].y,t);}}
 float w=fwidth(d),L=length(v),h=smoothstep(5.,8.,p.y-g),m=max(1.-smoothstep(-.5,.5+w,d),h*(1.-smoothstep(90.,130.,d)));
 float e=abs(vp(uv_+vec2(px.x,0.)).z+vp(uv_-vec2(px.x,0.)).z-2.*v.z)+abs(vp(uv_+vec2(0.,px.y)).z+vp(uv_-vec2(0.,px.y)).z-2.*v.z);
-float ar=smoothstep(.03,.07,e/L)*h,bd=(1.-smoothstep(w,w*2.2,abs(d)))*(1.-h);vec3 c=mix(o.rgb,vec3(.93,.98,1.),max(ar*.22,bd*.85));
-gl_FragColor=vec4(c,o.a*k*m*mix(${REG.tunnel.sol.toFixed(2)},${REG.tunnel.batiments.toFixed(2)},h)*(1.-smoothstep(1100.,1500.,L)));}`,
+float ar=smoothstep(.03,.07,e/L)*h,bd=(1.-smoothstep(w,w*2.2,abs(d)))*(1.-h);vec3 c=mix(o.rgb,vec3(.93,.98,1.),max(ar*.22,bd*.85/(ech*ech)));
+gl_FragColor=vec4(c,o.a*k*m*mix(${REG.tunnel.sol.toFixed(2)},${REG.tunnel.batiments.toFixed(2)},h)*(1.-smoothstep(1100.*ech,1500.*ech,L)));}`,
 });
 let rtO = null,
   rtM = null,
@@ -5659,9 +5661,12 @@ function percee(s, oeil) {
   const origine = ovT.userData.o,
     uA = ovM.uniforms.A.value;
   ovM.uniforms.k.value = ovA;
+  const rame = at(clamp(sAbs, 0, longLigne - 1)),
+    ech = Math.max(1, Math.hypot(rame.x - oeil.x, rame.y - oeil.y, rame.z - oeil.z) / 700);
+  ovM.uniforms.ech.value = ech;
   ovT.position.set(origine.x - oeil.x, origine.z - oeil.z, -(origine.y - oeil.y));
   for (let i = 0; i < NA; i++) {
-    const z = clamp(sAbs + (i - (NA >> 1)) * 90, TM, LAV - 20),
+    const z = clamp(sAbs + (i - (NA >> 1)) * 90 * ech, TM, LAV - 20),
       pt = at(z);
     uA[i].set(pt.x - oeil.x, gnd(z, 0) - oeil.z, -(pt.y - oeil.y), ovW(z));
   }
@@ -5749,6 +5754,7 @@ let marche = sim(op),
   rate = 1,
   mode = 'chase',
   yaw = 0,
+  dansAxe = false, // drone derrière la rame, dans l'axe de la voie (écran vertical)
   pit = 0,
   zoom = 1,
   hour = REG.depart.heure,
@@ -5792,6 +5798,7 @@ const mark = () => {
 function setCam(vue) {
   mode = vue;
   yaw = pit = 0;
+  dansAxe = false;
   zoom = 1;
   mark();
 }
@@ -6406,7 +6413,7 @@ function placeCamera({ dt, all, at, atT, gA, s, v: vitesse, tun }) {
         pt = at(s - 60, 0, 0),
         dp = prof(PS(clamp(s - 60, 1, longLigne - 1))) * tK,
         recul = au ? (REG.tunnel.distance + dp * 1.5) * Math.max(zoom, 0.35) : REG.drone.distance * zoom,
-        cap = Math.atan2(pt.hx, pt.hy) + Math.PI + (au ? 0.95 : 0.5) + yaw + Math.sin(wall * 0.03) * 0.25,
+        cap = Math.atan2(pt.hx, pt.hy) + Math.PI + (au ? 0.95 : dansAxe ? 0 : 0.5) + yaw + Math.sin(wall * 0.03) * (dansAxe ? 0.04 : 0.25),
         angle = clamp((au ? REG.tunnel.angle : REG.drone.angle + 0.3 * tK) + pit, 0.08, 1.45),
         gz = Math.max(pt.z, pt.gd),
         x = pt.x + Math.sin(cap) * Math.cos(angle) * recul,
@@ -7053,9 +7060,11 @@ $('load').remove();
 document.fonts && document.fonts.ready.then(strip);
 
 // ---------- impact : terres agricoles et listes ----------
+// sur un écran vertical, le drone se place dans l'axe de la voie : de biais, la rame sortirait du cadre
 const voir = (s, z = 0.62, angle = 0.25, y = 0, vue = 'heli') => {
   play = false;
   setCam(vue);
+  dansAxe = vue === 'heli' && innerHeight > innerWidth;
   zoom = z;
   pit = angle;
   yaw = y;
@@ -7088,6 +7097,7 @@ if (AG.st) {
 const CHIFFRES = {
   finTunnel: fr(LAV / 1000, 1),
   kmTunnel: fr((LAV - 20 - TM) / 1000, 1),
+  profMont: Math.round(Math.max(...Array.from({ length: 81 }, (_, i) => prof(2300 + i * 25)))), // le point le plus profond sous la montagne
   passages: AG.p.length,
   accesApres: AG.st && AG.st.ap[0],
   accesAvant: AG.st && AG.st.av[0],
@@ -7118,7 +7128,7 @@ async function visite(i) {
   resize();
   await pre(arret.s);
   if (appel !== vP) return;
-  voir(arret.s, arret.zoom, arret.haut);
+  voir(arret.s, arret.zoom, arret.haut, arret.tour);
   frame(0, true);
 }
 function finVisite() {

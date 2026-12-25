@@ -2,6 +2,7 @@
 const CHIFFRES = {
   finTunnel: fr(LAV / 1000, 1),
   kmTunnel: fr((LAV - 20 - TM) / 1000, 1),
+  profMont: Math.round(Math.max(...Array.from({ length: 81 }, (_, i) => prof(2300 + i * 25)))), // le point le plus profond sous la montagne
   passages: AG.p.length,
   accesApres: AG.st && AG.st.ap[0],
   accesAvant: AG.st && AG.st.av[0],
@@ -32,7 +33,7 @@ async function visite(i) {
   resize();
   await pre(arret.s);
   if (appel !== vP) return;
-  voir(arret.s, arret.zoom, arret.haut);
+  voir(arret.s, arret.zoom, arret.haut, arret.tour);
   frame(0, true);
 }
 function finVisite() {

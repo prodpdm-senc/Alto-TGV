@@ -1,7 +1,9 @@
 // ---------- impact : terres agricoles et listes ----------
+// sur un écran vertical, le drone se place dans l'axe de la voie : de biais, la rame sortirait du cadre
 const voir = (s, z = 0.62, angle = 0.25, y = 0, vue = 'heli') => {
   play = false;
   setCam(vue);
+  dansAxe = vue === 'heli' && innerHeight > innerWidth;
   zoom = z;
   pit = angle;
   yaw = y;
