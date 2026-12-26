@@ -182,7 +182,7 @@ function percee(s, oeil) {
 // le soufflet et son bogie sont au joint, à mi-angle entre les deux voitures
 function placeTrain(tr, s, dec, dir, oeil) {
   const { cars, joints } = tr.userData,
-    J_ = joints.map(dist => (tr === train ? atT(s - dir * dist, dec) : at(s - dir * dist, dec))),
+    J_ = joints.map(dist => (tr === train ? atT(s - dir * dist, dec) : atV(s - dir * dist, dec))),
     nv = joints.length - 1,
     r_ = joints.map(dist => devers(clamp(s - dir * dist, 0, longLigne))),
     // direction de la voiture i, dans le sens des abscisses croissantes

@@ -30,6 +30,7 @@ function decorArbres(decor) {
       if (
         s < s0 ||
         s >= s1 ||
+        (s >= V0 && off > eV(s)[0] - 7 && off < eV(s)[1] + 7) ||
         ag.some(
           passage =>
             Math.abs(s - passage.s) < (passage.k === 'p' ? 30 : 9) &&
@@ -233,10 +234,11 @@ function decorClotures(decor) {
         if (
           inTun(s) ||
           isVia(s) ||
-          (s > LAV - 40 && s < 16110) ||
+          (s > LAV - 40 && s < LGN.tranchee) ||
           NF.mw[clamp(Math.round(s / DS), 0, nbPts - 1)] & (dec < 0 ? 1 : 2) ||
-          s < 1002 ||
-          s > longLigne - 400
+          s < LGN.galerie ||
+          s > longLigne - 400 ||
+          (s >= V0 && dec > eV(s)[0] - 5 && dec < eV(s)[1] + 5)
         )
           return false;
         const pt = at(s, dec);

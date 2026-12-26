@@ -34,8 +34,8 @@ function sweep(prof, s0, s1, st, org, o0, uvs, dv) {
   geo.computeVertexNormals();
   return geo;
 }
-// décor d'un tronçon : l'ordre des sections compte (tirages au hasard communs, « cell » rempli par les routes)
-function build(ci) {
+// décor d'un tronçon, par étapes d'une ou deux millisecondes : l'ordre des sections compte (tirages au hasard communs, « cell » rempli par les routes)
+function* chantier(ci) {
   const s0 = ci * CL,
     s1 = Math.min(s0 + CL, longLigne),
     groupe = new T3.Group(),
@@ -129,28 +129,44 @@ function build(ci) {
     };
   // decor : ce que les sections se partagent (décor du tronçon et aides) ; chacune peut y ajouter ce dont les suivantes ont besoin
   const decor = { ci, s0, s1, g: groupe, o: pt, org, rd, R2, K: nbCol, add, inst, put, mkG, runs, strip };
-  decorSol(decor);
-  decorVoie(decor);
-  decorViaducs(decor);
-  decorCatenaire(decor);
-  decorTunnel(decor);
-  decorRoutes(decor);
-  decorLampadaires(decor);
-  decorArbres(decor);
-  decorCultures(decor);
-  decorClotures(decor);
-  decorBatiments(decor);
-  decorPlateforme(decor);
-  decorGalerieMontreal(decor);
-  decorPortails(decor);
-  decorReperes(decor);
-  decorEquipements(decor);
-  decorPassagesAgricoles(decor);
-  decorPassagesNiveau(decor);
-  decorGareLaval(decor);
-  decorQuais(decor);
-  decorEtiquettes(decor);
+  yield groupe;
+  for (const section of SECTIONS) {
+    const suite = section(decor);
+    if (suite) yield* suite; // sections longues : elles rendent la main d'elles-mêmes
+    yield groupe;
+  }
   return groupe;
+}
+const SECTIONS = [
+  decorSol,
+  decorVoie,
+  decorViaducs,
+  decorCatenaire,
+  decorTunnel,
+  decorRoutes,
+  decorLampadaires,
+  decorArbres,
+  decorCultures,
+  decorClotures,
+  decorBatiments,
+  decorPlateforme,
+  decorGalerieMontreal,
+  decorPortails,
+  decorReperes,
+  decorEquipements,
+  decorPassagesAgricoles,
+  decorPassagesNiveau,
+  decorGareLaval,
+  decorQuais,
+  decorEtiquettes,
+];
+// d'un seul coup
+function build(ci) {
+  const travail = chantier(ci);
+  let etape;
+  do etape = travail.next();
+  while (!etape.done);
+  return etape.value;
 }
 {
   const vus = {};
@@ -160,30 +176,33 @@ function build(ci) {
   }
 }
 const LT = new Map();
-const PLC = [
-  ['Mont Royal', 45.5048, -73.5874, 260],
-  ['Fleuve Saint-Laurent', 45.476, -73.538, 40],
-  ['Canal de Lachine', 45.4835, -73.5655, 45],
-  ['Griffintown', 45.4895, -73.563, 90],
-  ['Centre-ville de Montréal', 45.5025, -73.569, 230],
-  ['Rivière des Prairies', 45.5445, -73.6925, 40],
-  ['Laval', 45.557, -73.73, 90],
-  ['Rivière des Mille Îles', 45.6035, -73.812, 40],
-  ['Boisbriand', 45.613, -73.839, 80],
-  ['Sainte-Thérèse', 45.639, -73.828, 80],
-  ['Aéroport de Mirabel', 45.6795, -74.0387, 90],
-  ['Mirabel', 45.65, -74.085, 80],
-  ['Saint-André-d’Argenteuil', 45.565, -74.335, 70],
-  ['Rivière des Outaouais', 45.553, -74.39, 40],
-  ['Carillon', 45.568, -74.376, 70],
-  ['Pointe-Fortune', 45.559, -74.383, 60],
-  ['Vankleek Hill', 45.519, -74.65, 70],
-  ['Casselman', 45.315, -75.088, 70],
-  ['Limoges', 45.334, -75.25, 70],
-  ['Centre-ville d’Ottawa', 45.4215, -75.693, 180],
-].map(lieu => {
-  const x = (lieu[2] + 74.6) * 111320 * Math.cos((45.5 * Math.PI) / 180),
-    y = (lieu[1] - 45.5) * 111195;
+const PLC = (
+  LGN.lieux || [
+    ['Mont Royal', 45.5048, -73.5874, 260],
+    ['Fleuve Saint-Laurent', 45.476, -73.538, 40],
+    ['Canal de Lachine', 45.4835, -73.5655, 45],
+    ['Griffintown', 45.4895, -73.563, 90],
+    ['Centre-ville de Montréal', 45.5025, -73.569, 230],
+    ['Rivière des Prairies', 45.5445, -73.6925, 40],
+    ['Laval', 45.557, -73.73, 90],
+    ['Rivière des Mille Îles', 45.6035, -73.812, 40],
+    ['Boisbriand', 45.613, -73.839, 80],
+    ['Sainte-Thérèse', 45.639, -73.828, 80],
+    ['Aéroport de Mirabel', 45.6795, -74.0387, 90],
+    ['Mirabel', 45.65, -74.085, 80],
+    ['Saint-André-d’Argenteuil', 45.565, -74.335, 70],
+    ['Rivière des Outaouais', 45.553, -74.39, 40],
+    ['Carillon', 45.568, -74.376, 70],
+    ['Pointe-Fortune', 45.559, -74.383, 60],
+    ['Vankleek Hill', 45.519, -74.65, 70],
+    ['Casselman', 45.315, -75.088, 70],
+    ['Limoges', 45.334, -75.25, 70],
+    ['Centre-ville d’Ottawa', 45.4215, -75.693, 180],
+  ]
+).map(lieu => {
+  // LGN.lieux donne déjà x et y
+  const x = LGN.lieux ? lieu[1] : (lieu[2] + 74.6) * 111320 * Math.cos((45.5 * Math.PI) / 180),
+    y = LGN.lieux ? lieu[2] : (lieu[1] - 45.5) * 111195;
   return { n: dico(lieu[0]), x, y, h: Math.max(el(x, y), 0) + lieu[3] };
 });
 const plG = new T3.Group();
@@ -285,6 +304,12 @@ const gCar = mergeC([
   frus(3.05, 1.75, 1.5, 1.18, 0.98, 1.46, -0.12, -0.2, 0.09),
   frus(1.74, 1.6, 1.19, 1.1, 1.46, 1.5, -0.2, -0.2, 0.95),
   ...[-1.4, 1.4].flatMap(x => [-0.8, 0.8].map(z => whl(x, z, 0.33))),
+]);
+// au-delà de 300 m : ni roues ni détails
+const gCarL = mergeC([
+  frus(4.55, 4.35, 1.84, 1.72, 0.3, 0.98, 0, 0, 1),
+  frus(3.05, 1.75, 1.5, 1.18, 0.98, 1.46, -0.12, -0.2, 0.09),
+  frus(1.74, 1.6, 1.19, 1.1, 1.46, 1.5, -0.2, -0.2, 0.95),
 ]);
 const gTruck = mergeC([
   frus(12.6, 12.6, 2.5, 2.5, 1.1, 3.95, -1.9, -1.9, 1),

@@ -12,7 +12,8 @@ function placeCamera({ dt, all, at, atT, gA, s, v: vitesse, tun }) {
     up = null,
     dof = null,
     aer = 0;
-  if (md === 'cab') {
+  if (aBord()) {
+    md = 'cab';
     ({ x: cx, y: cy, z: cz, dx, dy, dz, fov } = CAB.oeil());
     aer = 1;
   } else if (md === 'cine') {
@@ -36,11 +37,10 @@ function placeCamera({ dt, all, at, atT, gA, s, v: vitesse, tun }) {
       const pt = atT(s - 24, 2.25, 2.5),
         recul = REG.poursuite.distance * zoom,
         cap = Math.atan2(pt.hx, pt.hy) + -0.27 + yaw + Math.sin(wall * 0.05) * 0.05,
-        // entre les tours de Montréal, la caméra passe au-dessus des toits
+        // entre les tours de Montréal ou de Toronto, la caméra passe au-dessus des toits
         sAbs = PS(s),
         vh =
-          sm((sAbs - 380) / 160) *
-          (1 - sm((sAbs - 1000) / 400)) *
+          (VR ? sm((sAbs - longLigne + 1100) / 500) : sm((sAbs - 380) / 160) * (1 - sm((sAbs - 1000) / 400))) *
           clamp((recul - 60) / 370, 0, 1) *
           REG.poursuite.ville,
         angle = clamp(
@@ -62,7 +62,12 @@ function placeCamera({ dt, all, at, atT, gA, s, v: vitesse, tun }) {
         pt = at(s - 60, 0, 0),
         dp = prof(PS(clamp(s - 60, 1, longLigne - 1))) * tK,
         recul = au ? (REG.tunnel.distance + dp * 1.5) * Math.max(zoom, 0.35) : REG.drone.distance * zoom,
-        cap = Math.atan2(pt.hx, pt.hy) + Math.PI + (au ? 0.95 : dansAxe ? 0 : 0.5) + yaw + Math.sin(wall * 0.03) * (dansAxe ? 0.04 : 0.25),
+        cap =
+          Math.atan2(pt.hx, pt.hy) +
+          Math.PI +
+          (au ? 0.95 : dansAxe ? 0 : 0.5) +
+          yaw +
+          Math.sin(wall * 0.03) * (dansAxe ? 0.04 : 0.25),
         angle = clamp((au ? REG.tunnel.angle : REG.drone.angle + 0.3 * tK) + pit, 0.08, 1.45),
         gz = Math.max(pt.z, pt.gd),
         x = pt.x + Math.sin(cap) * Math.cos(angle) * recul,
@@ -97,6 +102,36 @@ function placeCamera({ dt, all, at, atT, gA, s, v: vitesse, tun }) {
   } else ovA = 0;
   return { cx, cy, cz, dx, dy, dz, fov, cs, md, up, dof };
 }
+// oublie les données loin derrière ou devant : sur une longue ligne, tout garder remplirait la mémoire
+function oublie(gs) {
+  for (const [cache, long, marge] of [
+    [BD, 5000, 4],
+    [CD, 20000, 1],
+    [KD, 20000, 1],
+  ])
+    for (const [cle, val] of cache)
+      if (Math.abs(cle - Math.floor(gs / long)) > marge && !(val instanceof Promise)) cache.delete(cle);
+  // photos chargées mais jamais posées (saut sur la ligne) ; celles qui servent sont rendues avec leur tronçon
+  for (const [cle, val] of HD) {
+    const ci = +cle.slice(1);
+    if (Math.abs(ci - gs / CL) > 30 && !chunks.has(ci) && !(val instanceof Promise)) {
+      val && val.close();
+      HD.delete(cle);
+    }
+  }
+  if (LT.size > 120) {
+    const pris = new Set(plG.children.map(etiq => etiq.material));
+    for (const groupe of chunks.values())
+      for (const objet of groupe.children) if (objet.isSprite) pris.add(objet.material);
+    for (const [cle, etiq] of LT)
+      if (!pris.has(etiq.m)) {
+        etiq.m.map.dispose();
+        etiq.m.dispose();
+        LT.delete(cle);
+      }
+  }
+}
+let travaux = null; // tronçon en cours de fabrication
 // construit, déplace et retire les tronçons autour de la caméra
 function metsAJourDecor({ dt, all, cs, md, O: oeil, under, lk }) {
   // tronçons
@@ -109,21 +144,36 @@ function metsAJourDecor({ dt, all, cs, md, O: oeil, under, lk }) {
     tk = 0.35;
     tiles(gs);
     solVille(gs);
+    oublie(gs);
   }
-  let bud = all ? 99 : rate >= 20 ? 4 : 2;
+  if (travaux && (travaux.saison !== season || travaux.ci < c0 || travaux.ci > c1 || chunks.has(travaux.ci))) {
+    if (travaux.groupe) kill(travaux.groupe);
+    travaux = null;
+  }
   const wt = [];
-  for (let ci = c0; ci <= c1; ci++) if (!chunks.has(ci) && ready(ci) === true) wt.push(ci);
+  for (let ci = c0; ci <= c1; ci++) if (!chunks.has(ci) && travaux?.ci !== ci && ready(ci) === true) wt.push(ci);
   wt.sort((prem, suiv) => Math.abs(prem * CL - gs) - Math.abs(suiv * CL - gs));
   const tb = performance.now();
-  for (const ci of wt) {
-    // au plus un bloc long par image : sinon le mouvement saccade sur téléphone
-    if (!bud-- || (!all && performance.now() - tb > 6)) break;
-    const _t = performance.now(),
-      groupe = build(ci);
-    window.__bt = Math.max(window.__bt || 0, performance.now() - _t);
+  // quelques millisecondes par image, jamais un tronçon entier d'un coup : sinon le mouvement saccade
+  const part = all ? Infinity : rate >= 20 ? 12 : 4;
+  while (travaux || wt.length) {
+    travaux ||= { ci: wt[0], saison: season, suite: chantier(wt.shift()), groupe: null };
+    let etape;
+    do {
+      const debut = performance.now();
+      etape = travaux.suite.next();
+      travaux.groupe = etape.value || travaux.groupe;
+      window.__bt = Math.max(window.__bt || 0, performance.now() - debut);
+    } while (!etape.done && performance.now() - tb < part);
+    if (!etape.done) break;
+    const { ci, groupe } = travaux;
+    travaux = null;
     if (CAB) CAB.decor(groupe);
+    groupe.userData.prets = chauffe(groupe, ci * CL < LGN_TUN && all !== true);
+    groupe.visible = all || !!window.__noloop;
     chunks.set(ci, groupe);
     sc.add(groupe);
+    if (performance.now() - tb > part) break;
   }
   for (const [ci, groupe] of chunks) {
     if (ci < c0 - 2 || ci > c1 + 3) {
@@ -131,6 +181,7 @@ function metsAJourDecor({ dt, all, cs, md, O: oeil, under, lk }) {
       chunks.delete(ci);
       continue;
     }
+    if (!groupe.visible) groupe.visible = pret(groupe.userData.prets);
     const origine = groupe.userData.o;
     groupe.position.set(origine.x - oeil.x, origine.z - oeil.z, -(origine.y - oeil.y));
     const gd = Math.hypot(groupe.position.x, groupe.position.y, groupe.position.z);
@@ -143,11 +194,7 @@ function metsAJourDecor({ dt, all, cs, md, O: oeil, under, lk }) {
           dz = objet.position.z + groupe.position.z,
           dist = Math.hypot(dx, dy, dz);
         objet.visible =
-          mode !== 'cine' &&
-          mode !== 'cab' &&
-          !objet.userData.hid &&
-          dist > 45 &&
-          dist < (objet.userData.big ? 3200 : 1700);
+          mode !== 'cine' && !aBord() && !objet.userData.hid && dist > 45 && dist < (objet.userData.big ? 3200 : 1700);
         if (objet.visible) {
           const taille = objet.userData.k * lk * clamp(1.15 - dist / 5000, 0.6, 1);
           objet.scale.set(taille * objet.userData.r, taille, 1);
@@ -283,7 +330,7 @@ function frame(dt, all) {
     cam.fov = fov;
     cam.updateProjectionMatrix();
   }
-  const under = tun && (mode === 'cine' || (mode === 'cab' && !CAB.sortie(s)));
+  const under = tun && (mode === 'cine' || (aBord() && !CAB.sortie(s)));
   sky.visible = !under;
   rn.setClearColor(0x020303);
   amb.intensity = under ? 0.5 : amb.userData.i;
@@ -296,6 +343,7 @@ function frame(dt, all) {
   X_.fog.value.z = at(cs).gd - 4;
   const hl_ = under ? 1 : nightF;
   spot.intensity = hl_ * 70;
+  spot.visible = hl_ > 0; // éteint, il coûterait encore un calcul par pixel
   if (hl_ > 0) {
     const pt = atT(s - 1, 2.25, 1.6),
       pt2 = atT(s + 120, 2.25, 0.5);
@@ -307,7 +355,7 @@ function frame(dt, all) {
   const lk = (Math.tan((cam.fov * Math.PI) / 360) / 0.466) * (innerWidth < 600 ? 0.8 : 1);
   // tronçons
   const { gs } = metsAJourDecor({ dt, all, cs, md, O: oeil, under, lk });
-  carM.visible = trkM.visible = !under;
+  carM.visible = carL.visible = trkM.visible = !under;
   if (!under) traffic(oeil, gs, md === 'heli' ? 2600 : 2200);
   else litM.visible = false;
   labels(oeil, lk, dt);
@@ -318,17 +366,25 @@ function frame(dt, all) {
   placeTrain(train, cur.s, 2.25 * DIR, DIR, oeil);
   percee(s, oeil);
   if (play && !under) {
-    if (oncS < s - 1500 && s + 6500 < longLigne - 3500 && cur.s > 19000 && (DIR > 0 || cur.s > 28000) && vitesse > 40)
+    if (
+      oncS < s - 1500 &&
+      s + 6500 < longLigne - 3500 &&
+      cur.s > LGN.croise.aller &&
+      (DIR > 0 || cur.s > LGN.croise.retour) &&
+      vitesse > 40
+    )
       oncS = s + 6000 + 4000 * Math.random();
     else oncS -= dt * rate * 82;
   }
-  onc.visible = oncS < longLigne - 1 && PS(oncS) > 17000 && Math.abs(oncS - cs) < 7000 && !under;
+  // voie unique : aucun croisement
+  if (V0 < 1e9 && oncS > s && oncS - s < 900 && [0, 300, 600].some(d => voieUnique(PS(s + d)))) oncS = -1e9;
+  onc.visible = oncS < longLigne - 1 && PS(oncS) > LGN.croise.visible && Math.abs(oncS - cs) < 7000 && !under;
   if (onc.visible) placeTrain(onc, PS(oncS), -2.25 * DIR, -DIR, oeil);
   if (CAB) CAB.apres(oeil, s);
   if (snow.visible) {
     animeNeige({ at, v: vitesse, cx, cy, cz, cs, md });
   }
-  bds.visible = !under && season < 2 && met < 2 && nightF < 0.5 && s > 16000;
+  bds.visible = !under && season < 2 && met < 2 && nightF < 0.5 && s > LGN.oiseaux;
   if (bds.visible) {
     animeOiseaux(at, s, oeil);
   }
@@ -361,7 +417,7 @@ function frame(dt, all) {
     majBarre(at, s, vitesse, tun);
   }
 }
-const ZN = [
+const ZN = LGN.zones || [
     [0, 'Montréal, Bassin Peel'],
     [TM, 'Tunnel sous Montréal'],
     [LAV, 'Laval, autoroutes 15, 440 et 13'],

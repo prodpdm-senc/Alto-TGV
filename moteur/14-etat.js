@@ -1,7 +1,7 @@
 // ---------- état ----------
 const op = { stop: REG.depart.omnibus, vmax: REG.depart.vitesseMax, rel: 1 };
 let marche = sim(op),
-  temps = tAt(marche, 20300),
+  temps = tAt(marche, LGN.depart),
   T0 = 0,
   play = !matchMedia('(prefers-reduced-motion:reduce)').matches,
   rate = 1,
@@ -48,6 +48,8 @@ const mark = () => {
   $('crt').value = rate;
   $('ccm').value = mode;
 };
+// à bord : la caméra est dans la rame (cabine ou siège de passager, copie privée seulement)
+const aBord = () => mode === 'cab' || mode === 'pass';
 function setCam(vue) {
   mode = vue;
   yaw = pit = 0;

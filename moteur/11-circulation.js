@@ -2,6 +2,7 @@
 const NC = 1100,
   NTk = 260,
   carM = new T3.InstancedMesh(gCar, matieres.car, NC),
+  carL = new T3.InstancedMesh(gCarL, matieres.car, NC),
   trkM = new T3.InstancedMesh(gTruck, matieres.car, NTk),
   hlG = tint(merge([box(0.1, 0.18, 1.5, 2.35, 0.75, 0), box(0.1, 0.18, 1.5, -2.35, 0.8, 0)]), x => 1);
 {
@@ -11,8 +12,9 @@ const NC = 1100,
     positions.getX(i) > 0 ? couls.setXYZ(i, 1, 0.95, 0.8) : couls.setXYZ(i, 1, 0.08, 0.05);
 }
 const litM = new T3.InstancedMesh(hlG, new T3.MeshBasicMaterial({ vertexColors: true }), NC);
-for (const flotte of [carM, trkM, litM]) {
+for (const flotte of [carM, carL, trkM, litM]) {
   flotte.frustumCulled = false;
+  if (flotte !== litM) flotte.setColorAt(0, col.set(0xffffff)); // la couleur change le shader : elle existe dès le départ
   sc.add(flotte);
 }
 const CC = ['#e9e9e6', '#23282b', '#a7adb0', '#9c2323', '#2b4d74', '#d8d8d4', '#4a5054'].map(teinte),
@@ -24,7 +26,10 @@ const hs = (ha, hb) => {
 };
 function traffic(oeil, cs, far) {
   let nc = 0,
+    np = 0,
+    nl = 0,
     nt = 0;
+  const vue = cam.matrixWorld.elements;
   const c0 = Math.max(0, Math.floor((cs - far) / CL)),
     c1 = Math.floor((cs + far) / CL),
     li = [];
@@ -77,6 +82,10 @@ function traffic(oeil, cs, far) {
             alt - oeil.z + 0.05,
             -(mix(route.y[i], route.y[i + 1], part) - dx * lo - oeil.y),
           );
+          // derrière la caméra : rien à dessiner
+          const { x: px, y: py, z: pz } = dm.position,
+            loin = Math.hypot(px, py, pz);
+          if (loin > 40 && px * vue[8] + py * vue[9] + pz * vue[10] > 0) continue;
           dm.rotation.set(
             0,
             Math.atan2(dy, dx) + (dir < 0 ? Math.PI : 0),
@@ -88,17 +97,21 @@ function traffic(oeil, cs, far) {
             trkM.setMatrixAt(nt, dm.matrix);
             trkM.setColorAt(nt++, TC[((tirage * 160) | 0) % 4]);
           } else if (nc < NC) {
-            litM.setMatrixAt(nc, dm.matrix);
-            carM.setMatrixAt(nc, dm.matrix);
-            carM.setColorAt(nc++, CC[((tirage * 997) | 0) % 7]);
+            litM.setMatrixAt(nc++, dm.matrix);
+            const flotte = loin < 300 ? carM : carL,
+              rang = loin < 300 ? np++ : nl++;
+            flotte.setMatrixAt(rang, dm.matrix);
+            flotte.setColorAt(rang, CC[((tirage * 997) | 0) % 7]);
           }
         }
       }
   }
-  carM.count = litM.count = nc;
+  litM.count = nc;
+  carM.count = np;
+  carL.count = nl;
   trkM.count = nt;
   litM.visible = nightF > 0.05;
-  for (const flotte of [carM, trkM, litM]) {
+  for (const flotte of [carM, carL, trkM, litM]) {
     flotte.instanceMatrix.needsUpdate = true;
     if (flotte.instanceColor) flotte.instanceColor.needsUpdate = true;
   }

@@ -7,8 +7,8 @@ let mzi = 1,
   camV = { x: 0, y: 0, a: 0, f: 60 };
 const ovC = (() => {
   const pas = 12,
-    larg = (land.W / pas) | 0,
-    haut = (land.H / pas) | 0,
+    larg = (trace.W / pas) | 0,
+    haut = (trace.H / pas) | 0,
     toile = document.createElement('canvas');
   toile.width = larg;
   toile.height = haut;
@@ -26,7 +26,7 @@ const ovC = (() => {
     ];
   for (let j = 0; j < haut; j++)
     for (let i = 0; i < larg; i++) {
-      const coul = palette[land.d[((haut - 1 - j) * pas + 6) * land.W + i * pas + 6]] || palette[0],
+      const coul = palette[solC(i * pas + 6, (haut - 1 - j) * pas + 6)] || palette[0],
         idx = (j * larg + i) * 4;
       image.data[idx] = coul[0];
       image.data[idx + 1] = coul[1];
@@ -139,9 +139,9 @@ function mini() {
   mg.drawImage(
     ovC,
     versX(trace.x0),
-    versY(trace.y0 + land.H * trace.C),
-    (land.W * trace.C) / parPx,
-    (land.H * trace.C) / parPx,
+    versY(trace.y0 + trace.H * trace.C),
+    (trace.W * trace.C) / parPx,
+    (trace.H * trace.C) / parPx,
   );
   if (!full) {
     miniSatellite({ w: larg, h: haut, m: parPx, cx, cy, X: versX, Y: versY });
@@ -174,11 +174,11 @@ function mini() {
   ln(0, nbPts - 1, '#fff', full ? 2.2 : 3.2);
   if (DIR > 0 ? ic > 0 : ic < nbPts - 1) ln(DIR > 0 ? 0 : ic, DIR > 0 ? ic : nbPts - 1, '#2fd07f', full ? 2.6 : 3.4);
   mg.lineCap = 'butt';
-  ln(t0, t1, 'rgba(8,20,24,.8)', full ? 2.6 : 3.4, [4, 4]);
+  if (t0 > 0) ln(t0, t1, 'rgba(8,20,24,.8)', full ? 2.6 : 3.4, [4, 4]);
   for (const [s, nom] of [
-    [60, 'Montréal'],
-    [(LS + LE) / 2, 'Laval'],
-    [longLigne - 60, 'Ottawa'],
+    [60, LGN.gares[0]],
+    ...GI.map(g => [(LS + LE) / 2 + g.dg, g.nom]),
+    [longLigne - 60, LGN.gares.at(-1)],
   ]) {
     const pt = at(s),
       x = versX(pt.x),

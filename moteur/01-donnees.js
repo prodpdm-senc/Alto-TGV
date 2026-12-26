@@ -34,6 +34,8 @@ const AG = (await charge('agri.json')
   .then(rep => rep.json())
   .catch(() => null)) || { p: [], ch: '', st: null };
 for (const passage of AG.p) if (passage.k === 'p') NF.ov.push([passage.s, 4]); // passages agricoles (agri.py)
+// vraies voies d'une ligne existante (cabine privée seulement, cabine/49-voies.js)
+const VR = LGN.voies ? await (await charge('voies.json')).json() : null;
 const nbPts = trace.n,
   DS = trace.ds,
   longLigne = (nbPts - 1) * DS,
@@ -41,16 +43,33 @@ const nbPts = trace.n,
   LS = trace.ls,
   LE = trace.le,
   LP = trace.lp,
-  E2 = trace.C * trace.h;
-const cls = (x, y) => {
-  const i = ((x - trace.x0) / trace.C) | 0,
-    j = ((y - trace.y0) / trace.C) | 0;
-  return i < 0 || j < 0 || i >= land.W || j >= land.H ? 0 : land.d[j * land.W + i];
+  E2 = trace.C * trace.h,
+  // gares intermédiaires : la deuxième (trace.ls2, cabine privée) a les mêmes cotes que la première, à dg mètres
+  GI = [0, ...(trace.ls2 ? [trace.ls2 - trace.ls] : [])].map((dg, i) => ({ dg, nom: LGN.gares[i + 1] })),
+  // abscisse ramenée à la première gare
+  pli = s => (GI[1] && s > (LS + LE + GI[1].dg) / 2 ? s - GI[1].dg : s),
+  // sol et relief lointain d'une longue ligne, rangés en blocs : seuls ceux qui la bordent sont dans l'image ; rang d'une case dans l'image, -1 si absente
+  range = (image, bloc, W = image.W, H = image.H) =>
+    bloc
+      ? (i, j) => {
+          if (i < 0 || j < 0 || i >= W || j >= H) return -1;
+          const { n, w, c } = bloc,
+            b = bloc.i[((j / n) | 0) * w + ((i / n) | 0)];
+          return b ? (((b / c) | 0) * n + (j % n)) * image.W + (b % c) * n + (i % n) : -1;
+        }
+      : (i, j) => (i < 0 || j < 0 || i >= W || j >= H ? -1 : j * W + i),
+  rangSol = range(land, trace.bloc, trace.W, trace.H),
+  EW = trace.bloc2 ? trace.W / trace.h : elev.W,
+  EH = trace.bloc2 ? trace.H / trace.h : elev.H,
+  rangEl = range(elev, trace.bloc2, EW, EH);
+const solC = (i, j) => {
+  const k = rangSol(i, j);
+  return k < 0 ? 0 : land.d[k];
 };
+const cls = (x, y) => solC(((x - trace.x0) / trace.C) | 0, ((y - trace.y0) / trace.C) | 0);
 const ev = (i, j) => {
-  i = clamp(i, 0, elev.W - 1);
-  j = clamp(j, 0, elev.H - 1);
-  const idx = (j * elev.W + i) * 3;
+  const idx = rangEl(clamp(i, 0, EW - 1), clamp(j, 0, EH - 1)) * 3;
+  if (idx < 0) return 0;
   return (elev.d[idx] * 256 + elev.d[idx + 1]) / 10 - 100;
 };
 const el = (x, y) => {

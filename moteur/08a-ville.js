@@ -54,7 +54,7 @@ const trou = (pA, pB) => {
   const part = oa / (oa - oc),
     s = mix(sa, sc_, part),
     marge = 5.8 / Math.abs(oc - oa);
-  if (s < TM || s > 2050) return;
+  if (!LGN.ville || s < TM || s > 2050) return;
   const z = at(s).z;
   return [Math.max(0, part - marge), Math.min(1, part + marge), z - 1.4, z + 7];
 };

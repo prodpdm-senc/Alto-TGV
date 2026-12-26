@@ -179,7 +179,7 @@ function decorImmeuble({ org, ix, F: ajoute, MW, b: bat, sd, g0, h: haut }) {
 }
 // ---------- tronçons : bâtiments ----------
 // centre-ville détaillé et bâtiments réels
-function decorBatiments(decor) {
+function* decorBatiments(decor) {
   const { ci, o: pt0, org, add } = decor;
   // bâtiments réels
   // centre-ville : trois bandes, pour que les immeubles lointains sortent du calcul des ombres
@@ -190,6 +190,7 @@ function decorBatiments(decor) {
         return (Math.abs(ecart) < 450 ? 0 : Math.sign(ecart)) === bande;
       });
       if (L_.length) add(villeG(L_, org), matieres.bld).castShadow = true;
+      yield;
     }
   const bl = ((BD.get((ci / 10) | 0) || {})[ci] || []).filter(bat => ci > 9 || !dansV(bat[0] / 2, bat[1] / 2));
   if (bl && bl.length) {
@@ -219,7 +220,9 @@ function decorBatiments(decor) {
         ['#8fa3ad', '#a9b6ba', '#6f8089', '#b8b5ad'],
         ['#d9d8d3', '#c3c4c2', '#b2aea4', '#8f9698', '#d2c9b8'],
       ].map(tons => tons.map(lin));
-    bl.forEach(bat => {
+    let fait = 0;
+    for (const bat of bl) {
+      if (++fait % 60 === 0) yield;
       const sd = ((((bat[0] * 7 + bat[1] * 13) % 997) + 997) % 997) / 997,
         g0 = bat[2] / 10,
         haut = bat[3] / 10;
@@ -228,7 +231,8 @@ function decorBatiments(decor) {
       } else {
         decorImmeuble({ org, ix, F: ajoute, MW, b: bat, sd, g0, h: haut });
       }
-    });
+    }
+    yield;
     const geo = new T3.BufferGeometry();
     geo.setAttribute('position', new T3.Float32BufferAttribute(pts, 3));
     geo.setAttribute('normal', new T3.Float32BufferAttribute(norm, 3));

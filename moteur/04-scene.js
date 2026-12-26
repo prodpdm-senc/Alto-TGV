@@ -138,7 +138,13 @@ const BL = new Map(),
     if (!promesse) {
       promesse = charge(url).then(rep => rep.blob());
       promesse.catch(() => BL.delete(url));
-      BL.set(url, promesse);
+    }
+    BL.delete(url);
+    BL.set(url, promesse); // la plus récente à la fin
+    if (BL.size > 48) {
+      const [vieille, image] = BL.entries().next().value;
+      BL.delete(vieille);
+      image.then(im => im.close && im.close()).catch(() => 0); // image décodée (cabine) : mémoire rendue tout de suite
     }
     return promesse;
   };
@@ -148,10 +154,7 @@ async function tile(cle, tx, ty, i) {
   try {
     const saison = season === 0 ? 'ete' : 'aut',
       [photo, masque] = await Promise.all(
-        [
-          `pk/${saison}${tx}_${ty}.jpg`,
-          `pk/m${tx}_${ty}.webp`,
-        ].map(async url =>
+        [`pk/${saison}${tx}_${ty}.jpg`, `pk/m${tx}_${ty}.webp`].map(async url =>
           createImageBitmap(await blob_(url), {
             colorSpaceConversion: 'none',
             premultiplyAlpha: 'none',
@@ -226,16 +229,15 @@ const HD = new Map(),
   KD = new Map(),
   hk = ci => (season === 0 ? 'e' : 'a') + ci,
   needH = ci =>
-    ci < 44 || ci >= 360
+    ci < LGN.champs[0] || ci >= LGN.champs[1]
       ? null
-      : lz(HD, hk(ci), async () =>
-          createImageBitmap(await (await charge(`pk/h${hk(ci)}.jpg`)).blob(), {
-            colorSpaceConversion: 'none',
-            premultiplyAlpha: 'none',
-          }),
-        ),
+      : lz(HD, hk(ci), async () => {
+          const brute = await (await charge(`pk/h${hk(ci)}.jpg`)).blob();
+          if (brute.close) return brute; // déjà décodée (planches de la cabine)
+          return createImageBitmap(brute, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+        }),
   needK = ci =>
-    ci < 44 || ci >= 360
+    ci < LGN.champs[0] || ci >= LGN.champs[1]
       ? null
       : lz(KD, (ci / 40) | 0, async () => pixels(await (await charge(`pk/k${(ci / 40) | 0}.webp`)).blob(), 3));
 // culture en (s, décalage) : [type, sens des rangs en degrés, numéro du champ] ; 1 maïs, 2 soya, 3 foin, 4 céréale, 5 légumes et petits fruits
@@ -252,9 +254,10 @@ let VD = null,
   solP = null,
   solV = 0; // 0 : pas demandé, 1 : en cours, 2 : prêt
 const VDm = new Map(),
-  needV = ci => (ci < 10 ? lz(VDm, 0, async () => (VD = await (await charge('pk/v.json')).json())) : null),
+  needV = ci => (LGN.ville && ci < 10 ? lz(VDm, 0, async () => (VD = await (await charge('pk/v.json')).json())) : null),
   // sol urbain : chargé près de Montréal, libéré après le km 9
   solVille = s => {
+    if (!LGN.ville) return;
     if (s < 7000 && !solV) {
       solV = 1;
       solP = charge('pk/vs.jpg')

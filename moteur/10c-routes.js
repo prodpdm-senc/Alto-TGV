@@ -38,14 +38,14 @@ function abordsRoute({ cell, ck, stH, lam_, quad, q: route, hw, pv, i, dx, dy, x
     route.k === 0 &&
     ab < 420 &&
     ab > hw + 12 &&
-    (ms < 34000 || ms > 172000) &&
+    LGN.eclaire(ms) &&
     Math.floor(route.d[i] / 55) > Math.floor(route.d[i - 1] / 55)
   )
     lam_.push([x + dy * (hw + 1), y - dx * (hw + 1), alt, Math.atan2(dy, dx)]);
 }
 // ---------- tronçons : routes ----------
 // chaussées, talus et ponts-routes
-function decorRoutes(decor) {
+function* decorRoutes(decor) {
   const { ci, org, add, mkG } = decor;
   // routes
   const cell = new Set(),
@@ -113,7 +113,7 @@ function decorRoutes(decor) {
         s: route.s[i],
         dk:
           (route.br && route.br[i] === '1') ||
-          (ab < (route.s[i] > LAV && route.s[i] < 16110 ? 56 : 17) && !inTun(route.s[i])),
+          (ab < (route.s[i] > LAV && route.s[i] < LGN.tranchee ? 56 : 17) && !inTun(route.s[i])),
       };
       if (pv) {
         const ms = (pv.s + route.s[i]) / 2,
@@ -188,6 +188,7 @@ function decorRoutes(decor) {
       }
       pv = cur_;
     }
+    yield;
   }
   if (rx.length) {
     const geo = mkG(rp, rx);

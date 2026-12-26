@@ -78,6 +78,7 @@ async function pixels(blob, ch) {
     for (let i = 0, k = y * larg * ch; i < image.length; i += 4)
       for (let j = 0; j < ch; j++) octets[k++] = image[i + j];
   }
+  bitmap.close && bitmap.close();
   return { W: larg, H: haut, d: octets };
 }
 (async () => {
@@ -184,6 +185,30 @@ const ARRETS = [
   },
 ];
 
+// ---------- ligne : tout ce qui est propre à un tracé ----------
+// abscisses en m. La cabine privée peut fournir une autre ligne (cabine/00-planches.js) ; le site public n'a que celle-ci.
+const LGN = globalThis.LIGNE_CAB || {
+  id: 'mo',
+  gares: ['Montréal', 'Laval', 'Ottawa'],
+  ville: true, // centre-ville détaillé (ride/ville.py)
+  tunnel: 906, // la voie passe sous la Place Bonaventure (façade au km 0,93), derrière une galerie de béton
+  galerie: 1002,
+  tranchee: 16110, // fin de la tranchée murée de Laval
+  sansDevers: s => s < 420 || s > 181300,
+  champs: [44, 360], // tronçons de 500 m qui ont une photo aérienne
+  eclaire: s => s < 34000 || s > 172000, // autoroutes éclairées
+  bornes: 1100, // premier panneau kilométrique
+  depart: 20300, // position au chargement
+  croise: { aller: 19000, retour: 28000, visible: 17000 }, // train croisé, seulement hors de la ville
+  oiseaux: 16000,
+  quais: fin => [
+    [10, 270],
+    [fin - 330, fin - 5],
+  ],
+  zones: null,
+  lieux: null,
+};
+
 const got = [0, 0, 0, 0, 0],
   tot = 3.3e6,
   pr = i => octetsLus => {
@@ -220,6 +245,8 @@ const AG = (await charge('agri.json')
   .then(rep => rep.json())
   .catch(() => null)) || { p: [], ch: '', st: null };
 for (const passage of AG.p) if (passage.k === 'p') NF.ov.push([passage.s, 4]); // passages agricoles (agri.py)
+// vraies voies d'une ligne existante (cabine privée seulement, cabine/49-voies.js)
+const VR = LGN.voies ? await (await charge('voies.json')).json() : null;
 const nbPts = trace.n,
   DS = trace.ds,
   longLigne = (nbPts - 1) * DS,
@@ -227,16 +254,33 @@ const nbPts = trace.n,
   LS = trace.ls,
   LE = trace.le,
   LP = trace.lp,
-  E2 = trace.C * trace.h;
-const cls = (x, y) => {
-  const i = ((x - trace.x0) / trace.C) | 0,
-    j = ((y - trace.y0) / trace.C) | 0;
-  return i < 0 || j < 0 || i >= land.W || j >= land.H ? 0 : land.d[j * land.W + i];
+  E2 = trace.C * trace.h,
+  // gares intermédiaires : la deuxième (trace.ls2, cabine privée) a les mêmes cotes que la première, à dg mètres
+  GI = [0, ...(trace.ls2 ? [trace.ls2 - trace.ls] : [])].map((dg, i) => ({ dg, nom: LGN.gares[i + 1] })),
+  // abscisse ramenée à la première gare
+  pli = s => (GI[1] && s > (LS + LE + GI[1].dg) / 2 ? s - GI[1].dg : s),
+  // sol et relief lointain d'une longue ligne, rangés en blocs : seuls ceux qui la bordent sont dans l'image ; rang d'une case dans l'image, -1 si absente
+  range = (image, bloc, W = image.W, H = image.H) =>
+    bloc
+      ? (i, j) => {
+          if (i < 0 || j < 0 || i >= W || j >= H) return -1;
+          const { n, w, c } = bloc,
+            b = bloc.i[((j / n) | 0) * w + ((i / n) | 0)];
+          return b ? (((b / c) | 0) * n + (j % n)) * image.W + (b % c) * n + (i % n) : -1;
+        }
+      : (i, j) => (i < 0 || j < 0 || i >= W || j >= H ? -1 : j * W + i),
+  rangSol = range(land, trace.bloc, trace.W, trace.H),
+  EW = trace.bloc2 ? trace.W / trace.h : elev.W,
+  EH = trace.bloc2 ? trace.H / trace.h : elev.H,
+  rangEl = range(elev, trace.bloc2, EW, EH);
+const solC = (i, j) => {
+  const k = rangSol(i, j);
+  return k < 0 ? 0 : land.d[k];
 };
+const cls = (x, y) => solC(((x - trace.x0) / trace.C) | 0, ((y - trace.y0) / trace.C) | 0);
 const ev = (i, j) => {
-  i = clamp(i, 0, elev.W - 1);
-  j = clamp(j, 0, elev.H - 1);
-  const idx = (j * elev.W + i) * 3;
+  const idx = rangEl(clamp(i, 0, EW - 1), clamp(j, 0, EH - 1)) * 3;
+  if (idx < 0) return 0;
   return (elev.d[idx] * 256 + elev.d[idx + 1]) / 10 - 100;
 };
 const el = (x, y) => {
@@ -296,17 +340,51 @@ function at(s, dec = 0, dh = 0) {
 let DIR = 1;
 const PS = s => (DIR > 0 ? s : longLigne - s);
 // entrée du tunnel à Montréal : la voie passe sous la Place Bonaventure (façade au km 0,93), derrière une galerie de béton
-const TM = 906,
+const TM = LGN.tunnel,
   inTun = s => s > TM && s < LAV - 20,
   isVia = s => trace.via[clamp(Math.round(s / DS), 0, nbPts - 1)] === '1';
+// partie de la ligne qui suit de vraies voies : la voie de droite reste à 2,25 m de l'axe, celle du retour à bV(s)
+const V0 = VR ? VR.s0 : Infinity,
+  bV = s => {
+    const x = clamp((s - V0) / 5, 0, VR.b.length - 1.001),
+      i = x | 0;
+    return mix(VR.b[i], VR.b[i + 1], x - i);
+  },
+  eV = s => {
+    const x = clamp((s - V0) / DS, 0, VR.e.length - 1.001),
+      i = x | 0;
+    return [mix(VR.e[i][0], VR.e[i + 1][0], x - i), mix(VR.e[i][1], VR.e[i + 1][1], x - i)];
+  },
+  // à d m de l'axe, ou juste hors des voies
+  bordV = (s, sd, d) => (s < V0 ? sd * d : sd < 0 ? Math.min(-d, eV(s)[0] - 3.3) : Math.max(d, eV(s)[1] + 3.3)),
+  // point de la voie du retour ou relatif à elle
+  retour = (s, dec, dh) => {
+    const pt = at(s, dec + bV(s) + 2.25, dh),
+      k = (bV(s + 8) - bV(s - 8)) / 16,
+      x = pt.hx + pt.hy * k,
+      y = pt.hy - pt.hx * k,
+      l = Math.hypot(x, y);
+    pt.hx = x / l;
+    pt.hy = y / l;
+    return pt;
+  },
+  atV = (s, dec, dh = 0) => (s < V0 || dec > 0 ? at(s, dec, dh) : retour(s, dec, dh)),
+  voieUnique = s => s >= V0 && bV(s) > -0.95;
+if (VR) {
+  // murs, écrans, piles et armoires prévus pour deux voies : sans objet dans l'emprise réelle
+  const i0 = Math.round(V0 / DS);
+  for (const k of ['mw', 'ac']) NF[k] = NF[k].slice(0, i0) + '0'.repeat(NF[k].length - i0);
+  NF.pi = NF.pi.filter(p => p[0] < V0);
+  NF.eq = NF.eq.filter(e => e[1] < V0 || (e[0] === 1 && eV(e[1]).every(x => Math.abs(x) < 30)));
+}
 const sm = part => {
     part = clamp(part, 0, 1);
     return part * part * (3 - 2 * part);
   },
-  sdg = s => (s < LS ? sm((s - LS + 165) / 130) : s > LE ? sm((LE + 190 - s) / 150) : 1),
-  HW = s => mix(6.8, 15.1, s < LS ? sm((s - LS + 175) / 70) : s > LE ? sm((LE + 130 - s) / 110) : 1),
-  wz = s => s > LAV - 25 && s < 16110,
-  ecr = s => 2 * (s < LS ? sm((s - LS + 175) / 130) : s > LE ? sm((LE + 260 - s) / 200) : 1);
+  sdg = (s, q = pli(s)) => (q < LS ? sm((q - LS + 165) / 130) : q > LE ? sm((LE + 190 - q) / 150) : 1),
+  HW = (s, q = pli(s)) => mix(6.8, 15.1, q < LS ? sm((q - LS + 175) / 70) : q > LE ? sm((LE + 130 - q) / 110) : 1),
+  wz = s => s > LAV - 25 && s < LGN.tranchee,
+  ecr = (s, q = pli(s)) => 2 * (q < LS ? sm((q - LS + 175) / 130) : q > LE ? sm((LE + 260 - q) / 200) : 1);
 // parcelle déjà couverte par une portion de voie plus proche (courbes serrées)
 const repli = (s, dec) => {
   const ao = Math.abs(dec);
@@ -356,10 +434,10 @@ function sim(opts) {
   const cap = (DIR < 0 ? cap0.slice().reverse() : cap0).map(cible => Math.min(cible, opts.vmax / 3.6)),
     vit = new Float64Array(nbPts),
     pm = new Float64Array(nbPts),
-    il = Math.round(PS(DIR > 0 ? LP : LS + LE - LP) / DS),
+    ils = GI.map(g => Math.round(PS((DIR > 0 ? LP : LS + LE - LP) + g.dg) / DS)).sort((a, b) => a - b),
     rv = DIR < 0,
     gr = rv ? Float64Array.from(GR0, (val, i) => -GR0[nbPts - 1 - i]) : GR0,
-    st = opts.stop ? [0, il, nbPts - 1] : [0, nbPts - 1];
+    st = opts.stop ? [0, ...ils, nbPts - 1] : [0, nbPts - 1];
   for (let zone = 0; zone < st.length - 1; zone++) {
     const depuis = st[zone],
       jusqua = st[zone + 1];
@@ -396,13 +474,18 @@ function sim(opts) {
     if (effort > 0) energie += effort * DS;
   }
   const dw = opts.stop ? 300 : 0;
-  return { v: vit, t: temps, pm, cap, il, dw, tl: temps[il], T: temps[nbPts - 1] + dw, E: energie / 3.6e9 };
+  const tl = temps[ils[0]],
+    T = temps[nbPts - 1] + dw * ils.length;
+  return { v: vit, t: temps, pm, cap, ils, dw, tl, T, E: energie / 3.6e9 };
 }
 function sAt(prog, temps) {
-  if (prog.dw && temps > prog.tl) {
-    if (temps < prog.tl + prog.dw) return { s: prog.il * DS, v: 0, stop: prog.tl + prog.dw - temps };
-    temps -= prog.dw;
-  }
+  if (prog.dw)
+    for (const il of prog.ils) {
+      const arrivee = prog.t[il];
+      if (temps <= arrivee) break;
+      if (temps < arrivee + prog.dw) return { s: il * DS, v: 0, stop: arrivee + prog.dw - temps };
+      temps -= prog.dw;
+    }
   temps = clamp(temps, 0, prog.t[nbPts - 1]);
   let bas = 0,
     haut = nbPts - 1;
@@ -421,7 +504,7 @@ function tAt(prog, s) {
   const i = clamp((s / DS) | 0, 0, nbPts - 2),
     part = s / DS - i,
     temps = mix(prog.t[i], prog.t[i + 1], part);
-  return temps + (prog.dw && s > prog.il * DS ? prog.dw : 0);
+  return temps + prog.dw * prog.ils.filter(il => s > il * DS).length;
 }
 // ---------- dévers ----------
 // incl[i] : pente transversale de la voie (dévers / 1 500 mm entre rails) ; positive quand le rail de droite est le plus haut (courbe à gauche)
@@ -442,7 +525,7 @@ const incl = new Float64Array(nbPts);
   for (let i = demiFen; i < nbPts - demiFen; i++) {
     const s = i * DS;
     // à plat le long des quais et sur la voie VIA existante, avec ses passages à niveau
-    if (s < 420 || (s > LS - 175 && s < LE + 200) || s > 181300) continue;
+    if (LGN.sansDevers(s) || (pli(s) > LS - 175 && pli(s) < LE + 200)) continue;
     const virage = cap_(i, i + demiFen) - cap_(i - demiFen, i),
       cap = Math.atan2(Math.sin(virage), Math.cos(virage)) / (demiFen * DS),
       equilibre = 11.8 * (Math.max(v1[i], v2[i]) * 3.6) ** 2 * cap * part;
@@ -608,7 +691,13 @@ const BL = new Map(),
     if (!promesse) {
       promesse = charge(url).then(rep => rep.blob());
       promesse.catch(() => BL.delete(url));
-      BL.set(url, promesse);
+    }
+    BL.delete(url);
+    BL.set(url, promesse); // la plus récente à la fin
+    if (BL.size > 48) {
+      const [vieille, image] = BL.entries().next().value;
+      BL.delete(vieille);
+      image.then(im => im.close && im.close()).catch(() => 0); // image décodée (cabine) : mémoire rendue tout de suite
     }
     return promesse;
   };
@@ -618,10 +707,7 @@ async function tile(cle, tx, ty, i) {
   try {
     const saison = season === 0 ? 'ete' : 'aut',
       [photo, masque] = await Promise.all(
-        [
-          `pk/${saison}${tx}_${ty}.jpg`,
-          `pk/m${tx}_${ty}.webp`,
-        ].map(async url =>
+        [`pk/${saison}${tx}_${ty}.jpg`, `pk/m${tx}_${ty}.webp`].map(async url =>
           createImageBitmap(await blob_(url), {
             colorSpaceConversion: 'none',
             premultiplyAlpha: 'none',
@@ -696,16 +782,15 @@ const HD = new Map(),
   KD = new Map(),
   hk = ci => (season === 0 ? 'e' : 'a') + ci,
   needH = ci =>
-    ci < 44 || ci >= 360
+    ci < LGN.champs[0] || ci >= LGN.champs[1]
       ? null
-      : lz(HD, hk(ci), async () =>
-          createImageBitmap(await (await charge(`pk/h${hk(ci)}.jpg`)).blob(), {
-            colorSpaceConversion: 'none',
-            premultiplyAlpha: 'none',
-          }),
-        ),
+      : lz(HD, hk(ci), async () => {
+          const brute = await (await charge(`pk/h${hk(ci)}.jpg`)).blob();
+          if (brute.close) return brute; // déjà décodée (planches de la cabine)
+          return createImageBitmap(brute, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+        }),
   needK = ci =>
-    ci < 44 || ci >= 360
+    ci < LGN.champs[0] || ci >= LGN.champs[1]
       ? null
       : lz(KD, (ci / 40) | 0, async () => pixels(await (await charge(`pk/k${(ci / 40) | 0}.webp`)).blob(), 3));
 // culture en (s, décalage) : [type, sens des rangs en degrés, numéro du champ] ; 1 maïs, 2 soya, 3 foin, 4 céréale, 5 légumes et petits fruits
@@ -722,9 +807,10 @@ let VD = null,
   solP = null,
   solV = 0; // 0 : pas demandé, 1 : en cours, 2 : prêt
 const VDm = new Map(),
-  needV = ci => (ci < 10 ? lz(VDm, 0, async () => (VD = await (await charge('pk/v.json')).json())) : null),
+  needV = ci => (LGN.ville && ci < 10 ? lz(VDm, 0, async () => (VD = await (await charge('pk/v.json')).json())) : null),
   // sol urbain : chargé près de Montréal, libéré après le km 9
   solVille = s => {
+    if (!LGN.ville) return;
     if (s < 7000 && !solV) {
       solV = 1;
       solP = charge('pk/vs.jpg')
@@ -934,9 +1020,10 @@ function bakeSky() {
 
 // ---------- terrain de fond : comble l'horizon et les abords des extrémités ----------
 const covd = (x, y) => {
-  const i = clamp(((x - trace.x0) / E2) | 0, 0, elev.W - 1),
-    j = clamp(((y - trace.y0) / E2) | 0, 0, elev.H - 1);
-  return elev.d[(j * elev.W + i) * 3 + 2] > 127;
+  const i = clamp(((x - trace.x0) / E2) | 0, 0, EW - 1),
+    j = clamp(((y - trace.y0) / E2) | 0, 0, EH - 1);
+  const k = rangEl(i, j);
+  return k >= 0 && elev.d[k * 3 + 2] > 127;
 };
 const bgN = 170,
   bgS = 120;
@@ -1289,7 +1376,8 @@ function rowH(i) {
     nbCol = OO.length,
     fz = pt.z - 0.9,
     viaduc = isVia(s),
-    open = !inTun(s) && !viaduc;
+    open = !inTun(s) && !viaduc,
+    emp = s < V0 ? null : eV(s).map((x, k) => (k ? Math.max(6.8, x + 4.5) : Math.min(-6.8, x - 4.5)));
   rangee = { h: new Float32Array(nbCol), n: new Uint8Array(nbCol) };
   for (let j = 0; j < nbCol; j++) {
     const off = OO[j],
@@ -1304,7 +1392,12 @@ function rowH(i) {
         rangee.n[j] = ab < 8 ? 1 : 0;
         continue;
       }
-      const ecart = ab - (s > LAV - 25 && s < 16110 ? HW(s) : 6.8);
+      let ecart = ab - (s > LAV - 25 && s < LGN.tranchee ? HW(s) : 6.8);
+      if (emp) {
+        // la première colonne hors de l'emprise reste plane
+        const pres = OO[off < 0 ? j + 1 : j - 1] ?? 0;
+        ecart = pres > emp[0] && pres < emp[1] ? 0 : Math.max(emp[0] - off, off - emp[1]);
+      }
       if (ecart <= 0) {
         hh = fz;
         rangee.n[j] = 1;
@@ -1396,7 +1489,7 @@ const trou = (pA, pB) => {
   const part = oa / (oa - oc),
     s = mix(sa, sc_, part),
     marge = 5.8 / Math.abs(oc - oa);
-  if (s < TM || s > 2050) return;
+  if (!LGN.ville || s < TM || s > 2050) return;
   const z = at(s).z;
   return [Math.max(0, part - marge), Math.min(1, part + marge), z - 1.4, z + 7];
 };
@@ -1554,7 +1647,7 @@ const RD = reseau.r.map((brut, id) => {
   // chaussées écartées de la gare de Laval
   if (classe === 0 || classe === 2)
     for (let i = 0; i < nb; i++)
-      if (ss[i] > LS - 180 && ss[i] < LE + 265) {
+      if (pli(ss[i]) > LS - 180 && pli(ss[i]) < LE + 265) {
         const pt = at(ss[i]),
           of = (x[i] - pt.x) * pt.hy - (y[i] - pt.y) * pt.hx,
           ab = Math.abs(of);
@@ -2240,8 +2333,8 @@ function sweep(prof, s0, s1, st, org, o0, uvs, dv) {
   geo.computeVertexNormals();
   return geo;
 }
-// décor d'un tronçon : l'ordre des sections compte (tirages au hasard communs, « cell » rempli par les routes)
-function build(ci) {
+// décor d'un tronçon, par étapes d'une ou deux millisecondes : l'ordre des sections compte (tirages au hasard communs, « cell » rempli par les routes)
+function* chantier(ci) {
   const s0 = ci * CL,
     s1 = Math.min(s0 + CL, longLigne),
     groupe = new T3.Group(),
@@ -2335,28 +2428,44 @@ function build(ci) {
     };
   // decor : ce que les sections se partagent (décor du tronçon et aides) ; chacune peut y ajouter ce dont les suivantes ont besoin
   const decor = { ci, s0, s1, g: groupe, o: pt, org, rd, R2, K: nbCol, add, inst, put, mkG, runs, strip };
-  decorSol(decor);
-  decorVoie(decor);
-  decorViaducs(decor);
-  decorCatenaire(decor);
-  decorTunnel(decor);
-  decorRoutes(decor);
-  decorLampadaires(decor);
-  decorArbres(decor);
-  decorCultures(decor);
-  decorClotures(decor);
-  decorBatiments(decor);
-  decorPlateforme(decor);
-  decorGalerieMontreal(decor);
-  decorPortails(decor);
-  decorReperes(decor);
-  decorEquipements(decor);
-  decorPassagesAgricoles(decor);
-  decorPassagesNiveau(decor);
-  decorGareLaval(decor);
-  decorQuais(decor);
-  decorEtiquettes(decor);
+  yield groupe;
+  for (const section of SECTIONS) {
+    const suite = section(decor);
+    if (suite) yield* suite; // sections longues : elles rendent la main d'elles-mêmes
+    yield groupe;
+  }
   return groupe;
+}
+const SECTIONS = [
+  decorSol,
+  decorVoie,
+  decorViaducs,
+  decorCatenaire,
+  decorTunnel,
+  decorRoutes,
+  decorLampadaires,
+  decorArbres,
+  decorCultures,
+  decorClotures,
+  decorBatiments,
+  decorPlateforme,
+  decorGalerieMontreal,
+  decorPortails,
+  decorReperes,
+  decorEquipements,
+  decorPassagesAgricoles,
+  decorPassagesNiveau,
+  decorGareLaval,
+  decorQuais,
+  decorEtiquettes,
+];
+// d'un seul coup
+function build(ci) {
+  const travail = chantier(ci);
+  let etape;
+  do etape = travail.next();
+  while (!etape.done);
+  return etape.value;
 }
 {
   const vus = {};
@@ -2366,30 +2475,33 @@ function build(ci) {
   }
 }
 const LT = new Map();
-const PLC = [
-  ['Mont Royal', 45.5048, -73.5874, 260],
-  ['Fleuve Saint-Laurent', 45.476, -73.538, 40],
-  ['Canal de Lachine', 45.4835, -73.5655, 45],
-  ['Griffintown', 45.4895, -73.563, 90],
-  ['Centre-ville de Montréal', 45.5025, -73.569, 230],
-  ['Rivière des Prairies', 45.5445, -73.6925, 40],
-  ['Laval', 45.557, -73.73, 90],
-  ['Rivière des Mille Îles', 45.6035, -73.812, 40],
-  ['Boisbriand', 45.613, -73.839, 80],
-  ['Sainte-Thérèse', 45.639, -73.828, 80],
-  ['Aéroport de Mirabel', 45.6795, -74.0387, 90],
-  ['Mirabel', 45.65, -74.085, 80],
-  ['Saint-André-d’Argenteuil', 45.565, -74.335, 70],
-  ['Rivière des Outaouais', 45.553, -74.39, 40],
-  ['Carillon', 45.568, -74.376, 70],
-  ['Pointe-Fortune', 45.559, -74.383, 60],
-  ['Vankleek Hill', 45.519, -74.65, 70],
-  ['Casselman', 45.315, -75.088, 70],
-  ['Limoges', 45.334, -75.25, 70],
-  ['Centre-ville d’Ottawa', 45.4215, -75.693, 180],
-].map(lieu => {
-  const x = (lieu[2] + 74.6) * 111320 * Math.cos((45.5 * Math.PI) / 180),
-    y = (lieu[1] - 45.5) * 111195;
+const PLC = (
+  LGN.lieux || [
+    ['Mont Royal', 45.5048, -73.5874, 260],
+    ['Fleuve Saint-Laurent', 45.476, -73.538, 40],
+    ['Canal de Lachine', 45.4835, -73.5655, 45],
+    ['Griffintown', 45.4895, -73.563, 90],
+    ['Centre-ville de Montréal', 45.5025, -73.569, 230],
+    ['Rivière des Prairies', 45.5445, -73.6925, 40],
+    ['Laval', 45.557, -73.73, 90],
+    ['Rivière des Mille Îles', 45.6035, -73.812, 40],
+    ['Boisbriand', 45.613, -73.839, 80],
+    ['Sainte-Thérèse', 45.639, -73.828, 80],
+    ['Aéroport de Mirabel', 45.6795, -74.0387, 90],
+    ['Mirabel', 45.65, -74.085, 80],
+    ['Saint-André-d’Argenteuil', 45.565, -74.335, 70],
+    ['Rivière des Outaouais', 45.553, -74.39, 40],
+    ['Carillon', 45.568, -74.376, 70],
+    ['Pointe-Fortune', 45.559, -74.383, 60],
+    ['Vankleek Hill', 45.519, -74.65, 70],
+    ['Casselman', 45.315, -75.088, 70],
+    ['Limoges', 45.334, -75.25, 70],
+    ['Centre-ville d’Ottawa', 45.4215, -75.693, 180],
+  ]
+).map(lieu => {
+  // LGN.lieux donne déjà x et y
+  const x = LGN.lieux ? lieu[1] : (lieu[2] + 74.6) * 111320 * Math.cos((45.5 * Math.PI) / 180),
+    y = LGN.lieux ? lieu[2] : (lieu[1] - 45.5) * 111195;
   return { n: dico(lieu[0]), x, y, h: Math.max(el(x, y), 0) + lieu[3] };
 });
 const plG = new T3.Group();
@@ -2491,6 +2603,12 @@ const gCar = mergeC([
   frus(3.05, 1.75, 1.5, 1.18, 0.98, 1.46, -0.12, -0.2, 0.09),
   frus(1.74, 1.6, 1.19, 1.1, 1.46, 1.5, -0.2, -0.2, 0.95),
   ...[-1.4, 1.4].flatMap(x => [-0.8, 0.8].map(z => whl(x, z, 0.33))),
+]);
+// au-delà de 300 m : ni roues ni détails
+const gCarL = mergeC([
+  frus(4.55, 4.35, 1.84, 1.72, 0.3, 0.98, 0, 0, 1),
+  frus(3.05, 1.75, 1.5, 1.18, 0.98, 1.46, -0.12, -0.2, 0.09),
+  frus(1.74, 1.6, 1.19, 1.1, 1.46, 1.5, -0.2, -0.2, 0.95),
 ]);
 const gTruck = mergeC([
   frus(12.6, 12.6, 2.5, 2.5, 1.1, 3.95, -1.9, -1.9, 1),
@@ -2619,6 +2737,10 @@ function decorVoie(decor) {
   const tI = s0 < LAV - 20 && s1 > TM,
     tA = Math.max(s0, TM),
     tB = Math.min(s1, LAV - 20);
+  if (s0 >= V0) {
+    CAB.reseau.voies(decor);
+    return void Object.assign(decor, { tI, tA, tB });
+  }
   const rails = [];
   for (const oo of [-2.25, 2.25]) {
     add(
@@ -2665,6 +2787,7 @@ function decorVoie(decor) {
 // tabliers, piles et chevêtres
 function decorViaducs(decor) {
   const { s0, s1, org, R2, add, inst, put, hat } = decor;
+  if (s0 >= V0) return void CAB.reseau.ponts(decor);
   // viaducs
   let a0 = -1;
   for (let i = 0; i <= R2; i++) {
@@ -2719,19 +2842,19 @@ function decorViaducs(decor) {
     const pl = NF.pi.filter(pile => pile[0] >= s0 && pile[0] < s1),
       ce = pl.filter(pile => !pile[1]),
       po = pl.filter(pile => pile[1]),
-      un = s => (s < 1002 ? 1.5 : 3.4),
+      un = s => (s < LGN.galerie ? 1.5 : 3.4),
       bas = (s, dec) => Math.min(hat(s, dec), at(s).z - 3) - 1.5;
     inst(gSh, matieres.via, ce.length, (i, objet) => {
       const s = ce[i][0],
         haut = at(s).z - un(s) - 1.5,
         pied = bas(s, 0);
       put(objet, s, 0, pied);
-      objet.scale.set(s < 1002 ? 1.7 : 1, haut - pied, 1);
+      objet.scale.set(s < LGN.galerie ? 1.7 : 1, haut - pied, 1);
     });
     inst(gCap, matieres.via, ce.length, (i, objet) => {
       const s = ce[i][0];
       put(objet, s, 0, at(s).z - un(s) - 1.5);
-      objet.scale.set(s < 1002 ? 1.5 : 1, 1, 1);
+      objet.scale.set(s < LGN.galerie ? 1.5 : 1, 1, 1);
     });
     inst(box(6.4, 1.2, 4.2, 0, -0.2, 0), matieres.conD, ce.length, (i, objet) =>
       put(objet, ce[i][0], 0, hat(ce[i][0], 0) - 0.2),
@@ -2756,10 +2879,11 @@ function decorViaducs(decor) {
 // mâts et fils
 function decorCatenaire(decor) {
   const { s0, s1, g: groupe, org, inst, put } = decor;
+  if (s0 >= V0) return void CAB.reseau.fils(decor);
   // caténaire
   const ms = [];
   for (let s = Math.ceil(s0 / 50) * 50; s < s1; s += 50)
-    if (!(s > TM - 4 && s < LAV) && !(s > LS - 175 && s < LE + 190)) {
+    if (!(s > TM - 4 && s < LAV) && !(pli(s) > LS - 175 && pli(s) < LE + 190)) {
       let sMat = s;
       for (const [sObst, demi] of NF.ov)
         if (Math.abs(sMat - sObst) < demi + 3) sMat = sMat < sObst ? sObst - demi - 3 : sObst + demi + 3;
@@ -2794,7 +2918,7 @@ function decorCatenaire(decor) {
             const pt = fil(sFil, oo, z);
             wr.push(pt.x - org.x, pt.z - org.z, -(pt.y - org.y));
           }
-    if (!(s > LS - 175 && s < LE + 190))
+    if (!(pli(s) > LS - 175 && pli(s) < LE + 190))
       for (const oo of [-6.2, 6.2])
         for (const sFil of [s, sSuiv]) {
           const pt = at(sFil, oo, 7.55 - 0.35 * Math.sin(Math.PI * ((sFil % 50) / 50)));
@@ -2848,14 +2972,12 @@ function pilesRoutes(ci, org, inst) {
 // caniveaux, murs, écrans acoustiques et piles des ponts-routes
 function decorPlateforme(decor) {
   const { ci, s0, s1, org, add, inst, put, runs, strip } = decor;
+  if (s0 >= V0) return pilesRoutes(ci, org, inst);
   // ---------- ouvrages et équipements ----------
   const op_ = [];
   {
     let sLibre = s0;
-    for (const [sDeb, sFin] of [
-      [TM, LAV - 20],
-      [LS - 175, LE + 190],
-    ]) {
+    for (const [sDeb, sFin] of [[TM, LAV - 20], ...GI.map(g => [LS - 175 + g.dg, LE + 190 + g.dg])]) {
       if (s1 <= sDeb || s0 >= sFin) continue;
       if (sDeb > sLibre) op_.push([sLibre, sDeb]);
       sLibre = Math.max(sLibre, sFin);
@@ -2964,9 +3086,9 @@ function decorPlateforme(decor) {
 function decorGalerieMontreal(decor) {
   const { s0, s1, org, add, inst, put } = decor;
   // Montréal : galerie de béton entre le portail et la Place Bonaventure, posée sur le viaduc
-  if (s0 < 1002 && s1 > TM) {
+  if (s0 < LGN.galerie && s1 > TM) {
     const sDeb = Math.max(s0, TM),
-      sFin = Math.min(s1, 1002),
+      sFin = Math.min(s1, LGN.galerie),
       co = [
         [-7.4, -1.6],
         [-7.4, 9.2],
@@ -3050,10 +3172,10 @@ function decorReperes(decor) {
   // panneaux ETCS et points kilométriques
   for (let k = Math.ceil(s0 / 1000); k * 1000 < s1; k++) {
     const s = k * 1000 + 13;
-    if (s < 1100 || (s > TM && s < LAV) || (s > LS - 175 && s < LE + 190) || s >= s1) continue;
+    if (s < LGN.bornes || (s > TM && s < LAV) || (pli(s) > LS - 175 && pli(s) < LE + 190) || s >= s1) continue;
     const z = at(s).z;
     for (const sd of [-1, 1]) {
-      const pt = put(new T3.Object3D(), s, sd * (isVia(s) ? 6.05 : 6.4), z - 0.8),
+      const pt = put(new T3.Object3D(), s, bordV(s, sd, isVia(s) ? 6.05 : 6.4), z - 0.8),
         maille = add(box(0.09, 2.3, 0.09, 0, 1.15, 0), matieres.mast);
       maille.position.copy({ x: pt.x - org.x, y: z - 0.8 - org.z, z: -(pt.y - org.y) });
       if (CAB && k % 2) {
@@ -3114,14 +3236,14 @@ function abordsRoute({ cell, ck, stH, lam_, quad, q: route, hw, pv, i, dx, dy, x
     route.k === 0 &&
     ab < 420 &&
     ab > hw + 12 &&
-    (ms < 34000 || ms > 172000) &&
+    LGN.eclaire(ms) &&
     Math.floor(route.d[i] / 55) > Math.floor(route.d[i - 1] / 55)
   )
     lam_.push([x + dy * (hw + 1), y - dx * (hw + 1), alt, Math.atan2(dy, dx)]);
 }
 // ---------- tronçons : routes ----------
 // chaussées, talus et ponts-routes
-function decorRoutes(decor) {
+function* decorRoutes(decor) {
   const { ci, org, add, mkG } = decor;
   // routes
   const cell = new Set(),
@@ -3189,7 +3311,7 @@ function decorRoutes(decor) {
         s: route.s[i],
         dk:
           (route.br && route.br[i] === '1') ||
-          (ab < (route.s[i] > LAV && route.s[i] < 16110 ? 56 : 17) && !inTun(route.s[i])),
+          (ab < (route.s[i] > LAV && route.s[i] < LGN.tranchee ? 56 : 17) && !inTun(route.s[i])),
       };
       if (pv) {
         const ms = (pv.s + route.s[i]) / 2,
@@ -3264,6 +3386,7 @@ function decorRoutes(decor) {
       }
       pv = cur_;
     }
+    yield;
   }
   if (rx.length) {
     const geo = mkG(rp, rx);
@@ -3359,6 +3482,7 @@ function decorArbres(decor) {
       if (
         s < s0 ||
         s >= s1 ||
+        (s >= V0 && off > eV(s)[0] - 7 && off < eV(s)[1] + 7) ||
         ag.some(
           passage =>
             Math.abs(s - passage.s) < (passage.k === 'p' ? 30 : 9) &&
@@ -3562,10 +3686,11 @@ function decorClotures(decor) {
         if (
           inTun(s) ||
           isVia(s) ||
-          (s > LAV - 40 && s < 16110) ||
+          (s > LAV - 40 && s < LGN.tranchee) ||
           NF.mw[clamp(Math.round(s / DS), 0, nbPts - 1)] & (dec < 0 ? 1 : 2) ||
-          s < 1002 ||
-          s > longLigne - 400
+          s < LGN.galerie ||
+          s > longLigne - 400 ||
+          (s >= V0 && dec > eV(s)[0] - 5 && dec < eV(s)[1] + 5)
         )
           return false;
         const pt = at(s, dec);
@@ -3819,7 +3944,7 @@ function decorImmeuble({ org, ix, F: ajoute, MW, b: bat, sd, g0, h: haut }) {
 }
 // ---------- tronçons : bâtiments ----------
 // centre-ville détaillé et bâtiments réels
-function decorBatiments(decor) {
+function* decorBatiments(decor) {
   const { ci, o: pt0, org, add } = decor;
   // bâtiments réels
   // centre-ville : trois bandes, pour que les immeubles lointains sortent du calcul des ombres
@@ -3830,6 +3955,7 @@ function decorBatiments(decor) {
         return (Math.abs(ecart) < 450 ? 0 : Math.sign(ecart)) === bande;
       });
       if (L_.length) add(villeG(L_, org), matieres.bld).castShadow = true;
+      yield;
     }
   const bl = ((BD.get((ci / 10) | 0) || {})[ci] || []).filter(bat => ci > 9 || !dansV(bat[0] / 2, bat[1] / 2));
   if (bl && bl.length) {
@@ -3859,7 +3985,9 @@ function decorBatiments(decor) {
         ['#8fa3ad', '#a9b6ba', '#6f8089', '#b8b5ad'],
         ['#d9d8d3', '#c3c4c2', '#b2aea4', '#8f9698', '#d2c9b8'],
       ].map(tons => tons.map(lin));
-    bl.forEach(bat => {
+    let fait = 0;
+    for (const bat of bl) {
+      if (++fait % 60 === 0) yield;
       const sd = ((((bat[0] * 7 + bat[1] * 13) % 997) + 997) % 997) / 997,
         g0 = bat[2] / 10,
         haut = bat[3] / 10;
@@ -3868,7 +3996,8 @@ function decorBatiments(decor) {
       } else {
         decorImmeuble({ org, ix, F: ajoute, MW, b: bat, sd, g0, h: haut });
       }
-    });
+    }
+    yield;
     const geo = new T3.BufferGeometry();
     geo.setAttribute('position', new T3.Float32BufferAttribute(pts, 3));
     geo.setAttribute('normal', new T3.Float32BufferAttribute(norm, 3));
@@ -4425,11 +4554,14 @@ function batimentGare(add, put, H0) {
 // ---------- tronçons : gares et quais ----------
 // gare de Laval
 function decorGareLaval(decor) {
-  const { s0, s1, g: groupe, org, add, inst, put } = decor;
+  const { s0, s1, g: groupe, org, add, inst, put } = decor,
+    dg = s0 - pli(s0), // décalage de la deuxième gare
+    Q0 = LS + dg,
+    Q1 = LE + dg;
   // gare de Laval : tranchée murée, 4 voies, quais de 6 m
   {
-    const sDeb = Math.max(LS - 165, s0),
-      sFin = Math.min(LE + 190, s1);
+    const sDeb = Math.max(Q0 - 165, s0),
+      sFin = Math.min(Q1 + 190, s1);
     if (sFin - sDeb > 5) {
       voiesAQuai({ g: groupe, org, add, A: sDeb, B: sFin });
       const po = [];
@@ -4444,13 +4576,13 @@ function decorGareLaval(decor) {
       });
     }
     const Wa = Math.max(LAV - 20, s0),
-      Wb = Math.min(16110, s1);
+      Wb = Math.min(LGN.tranchee, s1);
     if (Wb - Wa > 5)
       for (const sd of [-1, 1]) {
         murTranchee({ org, add, Wa, Wb, sd });
       }
-    const Qa = Math.max(LS, s0),
-      Qb = Math.min(LE, s1);
+    const Qa = Math.max(Q0, s0),
+      Qb = Math.min(Q1, s1);
     if (Qb - Qa > 5) {
       for (const sd of [-1, 1]) {
         add(
@@ -4506,7 +4638,7 @@ function decorGareLaval(decor) {
         );
       }
     }
-    const H0 = (LS + LE) / 2;
+    const H0 = (Q0 + Q1) / 2;
     if (H0 >= s0 && H0 < s1) {
       batimentGare(add, put, H0);
     }
@@ -4516,10 +4648,8 @@ function decorGareLaval(decor) {
 // quais du Bassin Peel et d’Ottawa
 function decorQuais(decor) {
   const { s0, s1, org, add, inst, put } = decor;
-  for (const [debut, fin] of [
-    [10, 270],
-    [longLigne - 330, longLigne - 5],
-  ]) {
+  if (s0 >= V0) return void CAB.reseau.quais(decor);
+  for (const [debut, fin] of LGN.quais(longLigne)) {
     const sDeb = Math.max(debut, s0),
       sFin = Math.min(fin, s1);
     if (sFin - sDeb < 5) continue;
@@ -4569,6 +4699,7 @@ function decorQuais(decor) {
 const NC = 1100,
   NTk = 260,
   carM = new T3.InstancedMesh(gCar, matieres.car, NC),
+  carL = new T3.InstancedMesh(gCarL, matieres.car, NC),
   trkM = new T3.InstancedMesh(gTruck, matieres.car, NTk),
   hlG = tint(merge([box(0.1, 0.18, 1.5, 2.35, 0.75, 0), box(0.1, 0.18, 1.5, -2.35, 0.8, 0)]), x => 1);
 {
@@ -4578,8 +4709,9 @@ const NC = 1100,
     positions.getX(i) > 0 ? couls.setXYZ(i, 1, 0.95, 0.8) : couls.setXYZ(i, 1, 0.08, 0.05);
 }
 const litM = new T3.InstancedMesh(hlG, new T3.MeshBasicMaterial({ vertexColors: true }), NC);
-for (const flotte of [carM, trkM, litM]) {
+for (const flotte of [carM, carL, trkM, litM]) {
   flotte.frustumCulled = false;
+  if (flotte !== litM) flotte.setColorAt(0, col.set(0xffffff)); // la couleur change le shader : elle existe dès le départ
   sc.add(flotte);
 }
 const CC = ['#e9e9e6', '#23282b', '#a7adb0', '#9c2323', '#2b4d74', '#d8d8d4', '#4a5054'].map(teinte),
@@ -4591,7 +4723,10 @@ const hs = (ha, hb) => {
 };
 function traffic(oeil, cs, far) {
   let nc = 0,
+    np = 0,
+    nl = 0,
     nt = 0;
+  const vue = cam.matrixWorld.elements;
   const c0 = Math.max(0, Math.floor((cs - far) / CL)),
     c1 = Math.floor((cs + far) / CL),
     li = [];
@@ -4644,6 +4779,10 @@ function traffic(oeil, cs, far) {
             alt - oeil.z + 0.05,
             -(mix(route.y[i], route.y[i + 1], part) - dx * lo - oeil.y),
           );
+          // derrière la caméra : rien à dessiner
+          const { x: px, y: py, z: pz } = dm.position,
+            loin = Math.hypot(px, py, pz);
+          if (loin > 40 && px * vue[8] + py * vue[9] + pz * vue[10] > 0) continue;
           dm.rotation.set(
             0,
             Math.atan2(dy, dx) + (dir < 0 ? Math.PI : 0),
@@ -4655,17 +4794,21 @@ function traffic(oeil, cs, far) {
             trkM.setMatrixAt(nt, dm.matrix);
             trkM.setColorAt(nt++, TC[((tirage * 160) | 0) % 4]);
           } else if (nc < NC) {
-            litM.setMatrixAt(nc, dm.matrix);
-            carM.setMatrixAt(nc, dm.matrix);
-            carM.setColorAt(nc++, CC[((tirage * 997) | 0) % 7]);
+            litM.setMatrixAt(nc++, dm.matrix);
+            const flotte = loin < 300 ? carM : carL,
+              rang = loin < 300 ? np++ : nl++;
+            flotte.setMatrixAt(rang, dm.matrix);
+            flotte.setColorAt(rang, CC[((tirage * 997) | 0) % 7]);
           }
         }
       }
   }
-  carM.count = litM.count = nc;
+  litM.count = nc;
+  carM.count = np;
+  carL.count = nl;
   trkM.count = nt;
   litM.visible = nightF > 0.05;
-  for (const flotte of [carM, trkM, litM]) {
+  for (const flotte of [carM, carL, trkM, litM]) {
     flotte.instanceMatrix.needsUpdate = true;
     if (flotte.instanceColor) flotte.instanceColor.needsUpdate = true;
   }
@@ -5168,8 +5311,8 @@ function peinsVoiture({ g: ctx, e: lum, X: versX, side, q: rug }) {
     ctx.fillStyle = coulBande;
     rectArrondi(ctx, versX(8.6), versY(1.62), versX(9.7), versY(1.94), 8);
     for (const x of [ctx, lum]) {
-      ec(x, 'Montréal', 9.15, 1.85, 13, '#ffb03a');
-      ec(x, 'Ottawa', 9.15, 1.7, 13, '#ffb03a');
+      ec(x, LGN.gares[0], 9.15, 1.85, 13, '#ffb03a');
+      ec(x, LGN.gares.at(-1), 9.15, 1.7, 13, '#ffb03a');
     }
   });
   // toit : longues nervures, presque invisibles
@@ -5486,7 +5629,8 @@ const flip = pt => {
   vVia = dist => isVia(PS(dist)),
   vG = (x, y, dist) => gA(x, y, PS(dist));
 function atT(s, dec = 2.25, dh = 0) {
-  if (!op.stop || s < LS - 170 || s > LE + 195) return at(s, dec, dh);
+  if (s >= V0) return (Math.abs(dec) === 2.25 ? dec < 0 : DIR < 0) ? retour(s, dec, dh) : at(s, dec, dh);
+  if (!op.stop || pli(s) < LS - 170 || pli(s) > LE + 195) return at(s, dec, dh);
   const pt = at(s, dec + DIR * 4.5 * sdg(s), dh),
     devie = DIR * (sdg(s + 1) - sdg(s - 1)) * 2.25,
     x = pt.hx + pt.hy * devie,
@@ -5681,7 +5825,7 @@ function percee(s, oeil) {
 // le soufflet et son bogie sont au joint, à mi-angle entre les deux voitures
 function placeTrain(tr, s, dec, dir, oeil) {
   const { cars, joints } = tr.userData,
-    J_ = joints.map(dist => (tr === train ? atT(s - dir * dist, dec) : at(s - dir * dist, dec))),
+    J_ = joints.map(dist => (tr === train ? atT(s - dir * dist, dec) : atV(s - dir * dist, dec))),
     nv = joints.length - 1,
     r_ = joints.map(dist => devers(clamp(s - dir * dist, 0, longLigne))),
     // direction de la voiture i, dans le sens des abscisses croissantes
@@ -5748,7 +5892,7 @@ sc.add(spot, spot.target);
 // ---------- état ----------
 const op = { stop: REG.depart.omnibus, vmax: REG.depart.vitesseMax, rel: 1 };
 let marche = sim(op),
-  temps = tAt(marche, 20300),
+  temps = tAt(marche, LGN.depart),
   T0 = 0,
   play = !matchMedia('(prefers-reduced-motion:reduce)').matches,
   rate = 1,
@@ -5795,6 +5939,8 @@ const mark = () => {
   $('crt').value = rate;
   $('ccm').value = mode;
 };
+// à bord : la caméra est dans la rame (cabine ou siège de passager, copie privée seulement)
+const aBord = () => mode === 'cab' || mode === 'pass';
 function setCam(vue) {
   mode = vue;
   yaw = pit = 0;
@@ -5998,18 +6144,18 @@ function strip() {
     ctx.stroke();
     ctx.font = '13px Overpass,sans-serif';
     for (const [s, sGare, align] of [
-      [0, 'Montréal', 'left'],
-      [(LS + LE) / 2, 'Laval', 'left'],
-      [longLigne, 'Ottawa', 'right'],
+      [0, LGN.gares[0], 'left'],
+      ...GI.map(g => [(LS + LE) / 2 + g.dg, g.nom, 'left']),
+      [longLigne, LGN.gares.at(-1), 'right'],
     ]) {
       ctx.fillStyle = '#f6f4ee';
       ctx.beginPath();
       ctx.arc(versX(s), y, 4.5, 0, 7);
       ctx.fill();
-      if (sGare === 'Laval' && larg < 760) continue;
+      if (s && s < longLigne && larg < 760) continue;
       ctx.fillStyle = '#b9c2c4';
       ctx.textAlign = align;
-      ctx.fillText(sGare, align === 'right' ? larg : sGare === 'Laval' ? versX(s) : 0, haut - 3);
+      ctx.fillText(sGare, align === 'right' ? larg : versX(s), haut - 3);
     }
     return;
   }
@@ -6191,7 +6337,7 @@ function labels(oeil, lk, dt) {
       dz = -(lieu.y - oeil.y),
       dist = Math.hypot(dx, dy, dz);
     etiq.position.set(dx, dy, dz);
-    etiq.visible = mode !== 'cine' && mode !== 'cab' && !etiq.userData.hid && dist > 350 && dist < 9500;
+    etiq.visible = mode !== 'cine' && !aBord() && !etiq.userData.hid && dist > 350 && dist < 9500;
     if (etiq.visible) {
       const taille = etiq.userData.k * lk * clamp(1.2 - dist / 14000, 0.62, 1.1);
       etiq.scale.set(taille * etiq.userData.r, taille, 1);
@@ -6349,6 +6495,92 @@ $('met').onchange = evt => {
   light();
 };
 
+// ---------- shaders préparés d'avance ----------
+// un shader compilé au moment du dessin fige l'image : à la sortie du tunnel, 25 le faisaient en même temps.
+// chaque tronçon les fait donc compiler dès sa fabrication, à des kilomètres, et n'apparaît que lorsqu'ils sont prêts
+const LGN_TUN = LAV + 3000, // avant : les éclairages du tunnel servent aussi
+  chauds = new Set(),
+  temoins = new Map(),
+  cibleT = new T3.WebGLRenderTarget(1, 1);
+// three.js lit le nombre de plans de coupe dans son dernier dessin : un triangle vide le règle
+function reglePlans(plans) {
+  const nb = plans ? plans.length : 0;
+  let scene = temoins.get(nb);
+  if (!scene) {
+    const geo = new T3.BufferGeometry();
+    geo.setAttribute('position', new T3.BufferAttribute(new Float32Array(9), 3));
+    const maille = new T3.Mesh(geo, new T3.MeshBasicMaterial({ clippingPlanes: plans }));
+    maille.frustumCulled = false;
+    scene = new T3.Scene();
+    scene.add(maille);
+    temoins.set(nb, scene);
+  }
+  rn.render(scene, cam);
+}
+function chauffe(racine, tunnel) {
+  const parPlans = new Map(),
+    deja = chauds.size;
+  racine.traverse(objet => {
+    if (!objet.geometry || objet.isSprite) return;
+    for (const matiere of [].concat(objet.material)) {
+      const cle = [
+        matiere.uuid,
+        objet.isInstancedMesh,
+        !!objet.instanceColor,
+        objet.receiveShadow,
+        tunnel,
+        nightF > 0,
+        Object.keys(objet.geometry.attributes),
+      ].join();
+      if (chauds.has(cle)) continue;
+      chauds.add(cle);
+      const nb = matiere.clippingPlanes ? matiere.clippingPlanes.length : 0;
+      if (!parPlans.has(nb)) parPlans.set(nb, []);
+      parPlans.get(nb).push(objet);
+    }
+  });
+  if (chauds.size === deja) return null;
+  const avant = [rn.getRenderTarget(), sun.castShadow, spot.visible],
+    jour = shOn && LD.y > 0.03 && sunI > 0.05;
+  rn.setRenderTarget(cibleT);
+  // éclairages possibles : [ombres du soleil, phare, lampes du tunnel] ; dehors en dernier
+  for (const [ombres, phare, lampes] of [
+    ...(tunnel
+      ? [
+          [false, true, true],
+          [jour, nightF > 0, true],
+        ]
+      : []),
+    [jour, nightF > 0, false],
+  ]) {
+    sun.castShadow = ombres;
+    spot.visible = phare;
+    if (CAB) CAB.lampes(lampes);
+    else if (lampes) continue;
+    for (const [nb, objets] of parPlans) {
+      reglePlans(nb ? [].concat(objets[0].material).find(matiere => matiere.clippingPlanes)?.clippingPlanes : null);
+      rn.compile({ traverse: fait => objets.forEach(fait), traverseVisible() {} }, cam, sc);
+    }
+  }
+  if (CAB) CAB.lampes(null);
+  sun.castShadow = avant[1];
+  spot.visible = avant[2];
+  rn.setRenderTarget(avant[0]);
+  return rn.info.programs.filter(programme => !programme.lu);
+}
+// compilés par la carte graphique, puis leurs entrées lues à l'avance, en quelques millisecondes par image
+function pret(programmes) {
+  const debut = performance.now();
+  for (const programme of programmes || []) {
+    if (programme.lu) continue;
+    if (!programme.isReady() || performance.now() - debut > 3) return false;
+    programme.getUniforms();
+    programme.getAttributes();
+    programme.lu = true;
+  }
+  return true;
+}
+
 // position et direction de la caméra selon la vue ; md : vue effective, cs : distance autour de laquelle le décor est montré
 function placeCamera({ dt, all, at, atT, gA, s, v: vitesse, tun }) {
   let cx,
@@ -6363,7 +6595,8 @@ function placeCamera({ dt, all, at, atT, gA, s, v: vitesse, tun }) {
     up = null,
     dof = null,
     aer = 0;
-  if (md === 'cab') {
+  if (aBord()) {
+    md = 'cab';
     ({ x: cx, y: cy, z: cz, dx, dy, dz, fov } = CAB.oeil());
     aer = 1;
   } else if (md === 'cine') {
@@ -6387,11 +6620,10 @@ function placeCamera({ dt, all, at, atT, gA, s, v: vitesse, tun }) {
       const pt = atT(s - 24, 2.25, 2.5),
         recul = REG.poursuite.distance * zoom,
         cap = Math.atan2(pt.hx, pt.hy) + -0.27 + yaw + Math.sin(wall * 0.05) * 0.05,
-        // entre les tours de Montréal, la caméra passe au-dessus des toits
+        // entre les tours de Montréal ou de Toronto, la caméra passe au-dessus des toits
         sAbs = PS(s),
         vh =
-          sm((sAbs - 380) / 160) *
-          (1 - sm((sAbs - 1000) / 400)) *
+          (VR ? sm((sAbs - longLigne + 1100) / 500) : sm((sAbs - 380) / 160) * (1 - sm((sAbs - 1000) / 400))) *
           clamp((recul - 60) / 370, 0, 1) *
           REG.poursuite.ville,
         angle = clamp(
@@ -6413,7 +6645,12 @@ function placeCamera({ dt, all, at, atT, gA, s, v: vitesse, tun }) {
         pt = at(s - 60, 0, 0),
         dp = prof(PS(clamp(s - 60, 1, longLigne - 1))) * tK,
         recul = au ? (REG.tunnel.distance + dp * 1.5) * Math.max(zoom, 0.35) : REG.drone.distance * zoom,
-        cap = Math.atan2(pt.hx, pt.hy) + Math.PI + (au ? 0.95 : dansAxe ? 0 : 0.5) + yaw + Math.sin(wall * 0.03) * (dansAxe ? 0.04 : 0.25),
+        cap =
+          Math.atan2(pt.hx, pt.hy) +
+          Math.PI +
+          (au ? 0.95 : dansAxe ? 0 : 0.5) +
+          yaw +
+          Math.sin(wall * 0.03) * (dansAxe ? 0.04 : 0.25),
         angle = clamp((au ? REG.tunnel.angle : REG.drone.angle + 0.3 * tK) + pit, 0.08, 1.45),
         gz = Math.max(pt.z, pt.gd),
         x = pt.x + Math.sin(cap) * Math.cos(angle) * recul,
@@ -6448,6 +6685,36 @@ function placeCamera({ dt, all, at, atT, gA, s, v: vitesse, tun }) {
   } else ovA = 0;
   return { cx, cy, cz, dx, dy, dz, fov, cs, md, up, dof };
 }
+// oublie les données loin derrière ou devant : sur une longue ligne, tout garder remplirait la mémoire
+function oublie(gs) {
+  for (const [cache, long, marge] of [
+    [BD, 5000, 4],
+    [CD, 20000, 1],
+    [KD, 20000, 1],
+  ])
+    for (const [cle, val] of cache)
+      if (Math.abs(cle - Math.floor(gs / long)) > marge && !(val instanceof Promise)) cache.delete(cle);
+  // photos chargées mais jamais posées (saut sur la ligne) ; celles qui servent sont rendues avec leur tronçon
+  for (const [cle, val] of HD) {
+    const ci = +cle.slice(1);
+    if (Math.abs(ci - gs / CL) > 30 && !chunks.has(ci) && !(val instanceof Promise)) {
+      val && val.close();
+      HD.delete(cle);
+    }
+  }
+  if (LT.size > 120) {
+    const pris = new Set(plG.children.map(etiq => etiq.material));
+    for (const groupe of chunks.values())
+      for (const objet of groupe.children) if (objet.isSprite) pris.add(objet.material);
+    for (const [cle, etiq] of LT)
+      if (!pris.has(etiq.m)) {
+        etiq.m.map.dispose();
+        etiq.m.dispose();
+        LT.delete(cle);
+      }
+  }
+}
+let travaux = null; // tronçon en cours de fabrication
 // construit, déplace et retire les tronçons autour de la caméra
 function metsAJourDecor({ dt, all, cs, md, O: oeil, under, lk }) {
   // tronçons
@@ -6460,21 +6727,36 @@ function metsAJourDecor({ dt, all, cs, md, O: oeil, under, lk }) {
     tk = 0.35;
     tiles(gs);
     solVille(gs);
+    oublie(gs);
   }
-  let bud = all ? 99 : rate >= 20 ? 4 : 2;
+  if (travaux && (travaux.saison !== season || travaux.ci < c0 || travaux.ci > c1 || chunks.has(travaux.ci))) {
+    if (travaux.groupe) kill(travaux.groupe);
+    travaux = null;
+  }
   const wt = [];
-  for (let ci = c0; ci <= c1; ci++) if (!chunks.has(ci) && ready(ci) === true) wt.push(ci);
+  for (let ci = c0; ci <= c1; ci++) if (!chunks.has(ci) && travaux?.ci !== ci && ready(ci) === true) wt.push(ci);
   wt.sort((prem, suiv) => Math.abs(prem * CL - gs) - Math.abs(suiv * CL - gs));
   const tb = performance.now();
-  for (const ci of wt) {
-    // au plus un bloc long par image : sinon le mouvement saccade sur téléphone
-    if (!bud-- || (!all && performance.now() - tb > 6)) break;
-    const _t = performance.now(),
-      groupe = build(ci);
-    window.__bt = Math.max(window.__bt || 0, performance.now() - _t);
+  // quelques millisecondes par image, jamais un tronçon entier d'un coup : sinon le mouvement saccade
+  const part = all ? Infinity : rate >= 20 ? 12 : 4;
+  while (travaux || wt.length) {
+    travaux ||= { ci: wt[0], saison: season, suite: chantier(wt.shift()), groupe: null };
+    let etape;
+    do {
+      const debut = performance.now();
+      etape = travaux.suite.next();
+      travaux.groupe = etape.value || travaux.groupe;
+      window.__bt = Math.max(window.__bt || 0, performance.now() - debut);
+    } while (!etape.done && performance.now() - tb < part);
+    if (!etape.done) break;
+    const { ci, groupe } = travaux;
+    travaux = null;
     if (CAB) CAB.decor(groupe);
+    groupe.userData.prets = chauffe(groupe, ci * CL < LGN_TUN && all !== true);
+    groupe.visible = all || !!window.__noloop;
     chunks.set(ci, groupe);
     sc.add(groupe);
+    if (performance.now() - tb > part) break;
   }
   for (const [ci, groupe] of chunks) {
     if (ci < c0 - 2 || ci > c1 + 3) {
@@ -6482,6 +6764,7 @@ function metsAJourDecor({ dt, all, cs, md, O: oeil, under, lk }) {
       chunks.delete(ci);
       continue;
     }
+    if (!groupe.visible) groupe.visible = pret(groupe.userData.prets);
     const origine = groupe.userData.o;
     groupe.position.set(origine.x - oeil.x, origine.z - oeil.z, -(origine.y - oeil.y));
     const gd = Math.hypot(groupe.position.x, groupe.position.y, groupe.position.z);
@@ -6494,11 +6777,7 @@ function metsAJourDecor({ dt, all, cs, md, O: oeil, under, lk }) {
           dz = objet.position.z + groupe.position.z,
           dist = Math.hypot(dx, dy, dz);
         objet.visible =
-          mode !== 'cine' &&
-          mode !== 'cab' &&
-          !objet.userData.hid &&
-          dist > 45 &&
-          dist < (objet.userData.big ? 3200 : 1700);
+          mode !== 'cine' && !aBord() && !objet.userData.hid && dist > 45 && dist < (objet.userData.big ? 3200 : 1700);
         if (objet.visible) {
           const taille = objet.userData.k * lk * clamp(1.15 - dist / 5000, 0.6, 1);
           objet.scale.set(taille * objet.userData.r, taille, 1);
@@ -6634,7 +6913,7 @@ function frame(dt, all) {
     cam.fov = fov;
     cam.updateProjectionMatrix();
   }
-  const under = tun && (mode === 'cine' || (mode === 'cab' && !CAB.sortie(s)));
+  const under = tun && (mode === 'cine' || (aBord() && !CAB.sortie(s)));
   sky.visible = !under;
   rn.setClearColor(0x020303);
   amb.intensity = under ? 0.5 : amb.userData.i;
@@ -6647,6 +6926,7 @@ function frame(dt, all) {
   X_.fog.value.z = at(cs).gd - 4;
   const hl_ = under ? 1 : nightF;
   spot.intensity = hl_ * 70;
+  spot.visible = hl_ > 0; // éteint, il coûterait encore un calcul par pixel
   if (hl_ > 0) {
     const pt = atT(s - 1, 2.25, 1.6),
       pt2 = atT(s + 120, 2.25, 0.5);
@@ -6658,7 +6938,7 @@ function frame(dt, all) {
   const lk = (Math.tan((cam.fov * Math.PI) / 360) / 0.466) * (innerWidth < 600 ? 0.8 : 1);
   // tronçons
   const { gs } = metsAJourDecor({ dt, all, cs, md, O: oeil, under, lk });
-  carM.visible = trkM.visible = !under;
+  carM.visible = carL.visible = trkM.visible = !under;
   if (!under) traffic(oeil, gs, md === 'heli' ? 2600 : 2200);
   else litM.visible = false;
   labels(oeil, lk, dt);
@@ -6669,17 +6949,25 @@ function frame(dt, all) {
   placeTrain(train, cur.s, 2.25 * DIR, DIR, oeil);
   percee(s, oeil);
   if (play && !under) {
-    if (oncS < s - 1500 && s + 6500 < longLigne - 3500 && cur.s > 19000 && (DIR > 0 || cur.s > 28000) && vitesse > 40)
+    if (
+      oncS < s - 1500 &&
+      s + 6500 < longLigne - 3500 &&
+      cur.s > LGN.croise.aller &&
+      (DIR > 0 || cur.s > LGN.croise.retour) &&
+      vitesse > 40
+    )
       oncS = s + 6000 + 4000 * Math.random();
     else oncS -= dt * rate * 82;
   }
-  onc.visible = oncS < longLigne - 1 && PS(oncS) > 17000 && Math.abs(oncS - cs) < 7000 && !under;
+  // voie unique : aucun croisement
+  if (V0 < 1e9 && oncS > s && oncS - s < 900 && [0, 300, 600].some(d => voieUnique(PS(s + d)))) oncS = -1e9;
+  onc.visible = oncS < longLigne - 1 && PS(oncS) > LGN.croise.visible && Math.abs(oncS - cs) < 7000 && !under;
   if (onc.visible) placeTrain(onc, PS(oncS), -2.25 * DIR, -DIR, oeil);
   if (CAB) CAB.apres(oeil, s);
   if (snow.visible) {
     animeNeige({ at, v: vitesse, cx, cy, cz, cs, md });
   }
-  bds.visible = !under && season < 2 && met < 2 && nightF < 0.5 && s > 16000;
+  bds.visible = !under && season < 2 && met < 2 && nightF < 0.5 && s > LGN.oiseaux;
   if (bds.visible) {
     animeOiseaux(at, s, oeil);
   }
@@ -6712,7 +7000,7 @@ function frame(dt, all) {
     majBarre(at, s, vitesse, tun);
   }
 }
-const ZN = [
+const ZN = LGN.zones || [
     [0, 'Montréal, Bassin Peel'],
     [TM, 'Tunnel sous Montréal'],
     [LAV, 'Laval, autoroutes 15, 440 et 13'],
@@ -6743,8 +7031,8 @@ let mzi = 1,
   camV = { x: 0, y: 0, a: 0, f: 60 };
 const ovC = (() => {
   const pas = 12,
-    larg = (land.W / pas) | 0,
-    haut = (land.H / pas) | 0,
+    larg = (trace.W / pas) | 0,
+    haut = (trace.H / pas) | 0,
     toile = document.createElement('canvas');
   toile.width = larg;
   toile.height = haut;
@@ -6762,7 +7050,7 @@ const ovC = (() => {
     ];
   for (let j = 0; j < haut; j++)
     for (let i = 0; i < larg; i++) {
-      const coul = palette[land.d[((haut - 1 - j) * pas + 6) * land.W + i * pas + 6]] || palette[0],
+      const coul = palette[solC(i * pas + 6, (haut - 1 - j) * pas + 6)] || palette[0],
         idx = (j * larg + i) * 4;
       image.data[idx] = coul[0];
       image.data[idx + 1] = coul[1];
@@ -6875,9 +7163,9 @@ function mini() {
   mg.drawImage(
     ovC,
     versX(trace.x0),
-    versY(trace.y0 + land.H * trace.C),
-    (land.W * trace.C) / parPx,
-    (land.H * trace.C) / parPx,
+    versY(trace.y0 + trace.H * trace.C),
+    (trace.W * trace.C) / parPx,
+    (trace.H * trace.C) / parPx,
   );
   if (!full) {
     miniSatellite({ w: larg, h: haut, m: parPx, cx, cy, X: versX, Y: versY });
@@ -6910,11 +7198,11 @@ function mini() {
   ln(0, nbPts - 1, '#fff', full ? 2.2 : 3.2);
   if (DIR > 0 ? ic > 0 : ic < nbPts - 1) ln(DIR > 0 ? 0 : ic, DIR > 0 ? ic : nbPts - 1, '#2fd07f', full ? 2.6 : 3.4);
   mg.lineCap = 'butt';
-  ln(t0, t1, 'rgba(8,20,24,.8)', full ? 2.6 : 3.4, [4, 4]);
+  if (t0 > 0) ln(t0, t1, 'rgba(8,20,24,.8)', full ? 2.6 : 3.4, [4, 4]);
   for (const [s, nom] of [
-    [60, 'Montréal'],
-    [(LS + LE) / 2, 'Laval'],
-    [longLigne - 60, 'Ottawa'],
+    [60, LGN.gares[0]],
+    ...GI.map(g => [(LS + LE) / 2 + g.dg, g.nom]),
+    [longLigne - 60, LGN.gares.at(-1)],
   ]) {
     const pt = at(s),
       x = versX(pt.x),

@@ -6,6 +6,10 @@ function decorVoie(decor) {
   const tI = s0 < LAV - 20 && s1 > TM,
     tA = Math.max(s0, TM),
     tB = Math.min(s1, LAV - 20);
+  if (s0 >= V0) {
+    CAB.reseau.voies(decor);
+    return void Object.assign(decor, { tI, tA, tB });
+  }
   const rails = [];
   for (const oo of [-2.25, 2.25]) {
     add(
@@ -52,6 +56,7 @@ function decorVoie(decor) {
 // tabliers, piles et chevêtres
 function decorViaducs(decor) {
   const { s0, s1, org, R2, add, inst, put, hat } = decor;
+  if (s0 >= V0) return void CAB.reseau.ponts(decor);
   // viaducs
   let a0 = -1;
   for (let i = 0; i <= R2; i++) {
@@ -106,19 +111,19 @@ function decorViaducs(decor) {
     const pl = NF.pi.filter(pile => pile[0] >= s0 && pile[0] < s1),
       ce = pl.filter(pile => !pile[1]),
       po = pl.filter(pile => pile[1]),
-      un = s => (s < 1002 ? 1.5 : 3.4),
+      un = s => (s < LGN.galerie ? 1.5 : 3.4),
       bas = (s, dec) => Math.min(hat(s, dec), at(s).z - 3) - 1.5;
     inst(gSh, matieres.via, ce.length, (i, objet) => {
       const s = ce[i][0],
         haut = at(s).z - un(s) - 1.5,
         pied = bas(s, 0);
       put(objet, s, 0, pied);
-      objet.scale.set(s < 1002 ? 1.7 : 1, haut - pied, 1);
+      objet.scale.set(s < LGN.galerie ? 1.7 : 1, haut - pied, 1);
     });
     inst(gCap, matieres.via, ce.length, (i, objet) => {
       const s = ce[i][0];
       put(objet, s, 0, at(s).z - un(s) - 1.5);
-      objet.scale.set(s < 1002 ? 1.5 : 1, 1, 1);
+      objet.scale.set(s < LGN.galerie ? 1.5 : 1, 1, 1);
     });
     inst(box(6.4, 1.2, 4.2, 0, -0.2, 0), matieres.conD, ce.length, (i, objet) =>
       put(objet, ce[i][0], 0, hat(ce[i][0], 0) - 0.2),
@@ -143,10 +148,11 @@ function decorViaducs(decor) {
 // mâts et fils
 function decorCatenaire(decor) {
   const { s0, s1, g: groupe, org, inst, put } = decor;
+  if (s0 >= V0) return void CAB.reseau.fils(decor);
   // caténaire
   const ms = [];
   for (let s = Math.ceil(s0 / 50) * 50; s < s1; s += 50)
-    if (!(s > TM - 4 && s < LAV) && !(s > LS - 175 && s < LE + 190)) {
+    if (!(s > TM - 4 && s < LAV) && !(pli(s) > LS - 175 && pli(s) < LE + 190)) {
       let sMat = s;
       for (const [sObst, demi] of NF.ov)
         if (Math.abs(sMat - sObst) < demi + 3) sMat = sMat < sObst ? sObst - demi - 3 : sObst + demi + 3;
@@ -181,7 +187,7 @@ function decorCatenaire(decor) {
             const pt = fil(sFil, oo, z);
             wr.push(pt.x - org.x, pt.z - org.z, -(pt.y - org.y));
           }
-    if (!(s > LS - 175 && s < LE + 190))
+    if (!(pli(s) > LS - 175 && pli(s) < LE + 190))
       for (const oo of [-6.2, 6.2])
         for (const sFil of [s, sSuiv]) {
           const pt = at(sFil, oo, 7.55 - 0.35 * Math.sin(Math.PI * ((sFil % 50) / 50)));
@@ -235,14 +241,12 @@ function pilesRoutes(ci, org, inst) {
 // caniveaux, murs, écrans acoustiques et piles des ponts-routes
 function decorPlateforme(decor) {
   const { ci, s0, s1, org, add, inst, put, runs, strip } = decor;
+  if (s0 >= V0) return pilesRoutes(ci, org, inst);
   // ---------- ouvrages et équipements ----------
   const op_ = [];
   {
     let sLibre = s0;
-    for (const [sDeb, sFin] of [
-      [TM, LAV - 20],
-      [LS - 175, LE + 190],
-    ]) {
+    for (const [sDeb, sFin] of [[TM, LAV - 20], ...GI.map(g => [LS - 175 + g.dg, LE + 190 + g.dg])]) {
       if (s1 <= sDeb || s0 >= sFin) continue;
       if (sDeb > sLibre) op_.push([sLibre, sDeb]);
       sLibre = Math.max(sLibre, sFin);
@@ -351,9 +355,9 @@ function decorPlateforme(decor) {
 function decorGalerieMontreal(decor) {
   const { s0, s1, org, add, inst, put } = decor;
   // Montréal : galerie de béton entre le portail et la Place Bonaventure, posée sur le viaduc
-  if (s0 < 1002 && s1 > TM) {
+  if (s0 < LGN.galerie && s1 > TM) {
     const sDeb = Math.max(s0, TM),
-      sFin = Math.min(s1, 1002),
+      sFin = Math.min(s1, LGN.galerie),
       co = [
         [-7.4, -1.6],
         [-7.4, 9.2],
@@ -437,10 +441,10 @@ function decorReperes(decor) {
   // panneaux ETCS et points kilométriques
   for (let k = Math.ceil(s0 / 1000); k * 1000 < s1; k++) {
     const s = k * 1000 + 13;
-    if (s < 1100 || (s > TM && s < LAV) || (s > LS - 175 && s < LE + 190) || s >= s1) continue;
+    if (s < LGN.bornes || (s > TM && s < LAV) || (pli(s) > LS - 175 && pli(s) < LE + 190) || s >= s1) continue;
     const z = at(s).z;
     for (const sd of [-1, 1]) {
-      const pt = put(new T3.Object3D(), s, sd * (isVia(s) ? 6.05 : 6.4), z - 0.8),
+      const pt = put(new T3.Object3D(), s, bordV(s, sd, isVia(s) ? 6.05 : 6.4), z - 0.8),
         maille = add(box(0.09, 2.3, 0.09, 0, 1.15, 0), matieres.mast);
       maille.position.copy({ x: pt.x - org.x, y: z - 0.8 - org.z, z: -(pt.y - org.y) });
       if (CAB && k % 2) {

@@ -78,5 +78,6 @@ async function pixels(blob, ch) {
     for (let i = 0, k = y * larg * ch; i < image.length; i += 4)
       for (let j = 0; j < ch; j++) octets[k++] = image[i + j];
   }
+  bitmap.close && bitmap.close();
   return { W: larg, H: haut, d: octets };
 }

@@ -19,7 +19,7 @@ const RD = reseau.r.map((brut, id) => {
   // chaussées écartées de la gare de Laval
   if (classe === 0 || classe === 2)
     for (let i = 0; i < nb; i++)
-      if (ss[i] > LS - 180 && ss[i] < LE + 265) {
+      if (pli(ss[i]) > LS - 180 && pli(ss[i]) < LE + 265) {
         const pt = at(ss[i]),
           of = (x[i] - pt.x) * pt.hy - (y[i] - pt.y) * pt.hx,
           ab = Math.abs(of);

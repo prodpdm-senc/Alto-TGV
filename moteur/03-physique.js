@@ -26,10 +26,10 @@ function sim(opts) {
   const cap = (DIR < 0 ? cap0.slice().reverse() : cap0).map(cible => Math.min(cible, opts.vmax / 3.6)),
     vit = new Float64Array(nbPts),
     pm = new Float64Array(nbPts),
-    il = Math.round(PS(DIR > 0 ? LP : LS + LE - LP) / DS),
+    ils = GI.map(g => Math.round(PS((DIR > 0 ? LP : LS + LE - LP) + g.dg) / DS)).sort((a, b) => a - b),
     rv = DIR < 0,
     gr = rv ? Float64Array.from(GR0, (val, i) => -GR0[nbPts - 1 - i]) : GR0,
-    st = opts.stop ? [0, il, nbPts - 1] : [0, nbPts - 1];
+    st = opts.stop ? [0, ...ils, nbPts - 1] : [0, nbPts - 1];
   for (let zone = 0; zone < st.length - 1; zone++) {
     const depuis = st[zone],
       jusqua = st[zone + 1];
@@ -66,13 +66,18 @@ function sim(opts) {
     if (effort > 0) energie += effort * DS;
   }
   const dw = opts.stop ? 300 : 0;
-  return { v: vit, t: temps, pm, cap, il, dw, tl: temps[il], T: temps[nbPts - 1] + dw, E: energie / 3.6e9 };
+  const tl = temps[ils[0]],
+    T = temps[nbPts - 1] + dw * ils.length;
+  return { v: vit, t: temps, pm, cap, ils, dw, tl, T, E: energie / 3.6e9 };
 }
 function sAt(prog, temps) {
-  if (prog.dw && temps > prog.tl) {
-    if (temps < prog.tl + prog.dw) return { s: prog.il * DS, v: 0, stop: prog.tl + prog.dw - temps };
-    temps -= prog.dw;
-  }
+  if (prog.dw)
+    for (const il of prog.ils) {
+      const arrivee = prog.t[il];
+      if (temps <= arrivee) break;
+      if (temps < arrivee + prog.dw) return { s: il * DS, v: 0, stop: arrivee + prog.dw - temps };
+      temps -= prog.dw;
+    }
   temps = clamp(temps, 0, prog.t[nbPts - 1]);
   let bas = 0,
     haut = nbPts - 1;
@@ -91,7 +96,7 @@ function tAt(prog, s) {
   const i = clamp((s / DS) | 0, 0, nbPts - 2),
     part = s / DS - i,
     temps = mix(prog.t[i], prog.t[i + 1], part);
-  return temps + (prog.dw && s > prog.il * DS ? prog.dw : 0);
+  return temps + prog.dw * prog.ils.filter(il => s > il * DS).length;
 }
 // ---------- dévers ----------
 // incl[i] : pente transversale de la voie (dévers / 1 500 mm entre rails) ; positive quand le rail de droite est le plus haut (courbe à gauche)
@@ -112,7 +117,7 @@ const incl = new Float64Array(nbPts);
   for (let i = demiFen; i < nbPts - demiFen; i++) {
     const s = i * DS;
     // à plat le long des quais et sur la voie VIA existante, avec ses passages à niveau
-    if (s < 420 || (s > LS - 175 && s < LE + 200) || s > 181300) continue;
+    if (LGN.sansDevers(s) || (pli(s) > LS - 175 && pli(s) < LE + 200)) continue;
     const virage = cap_(i, i + demiFen) - cap_(i - demiFen, i),
       cap = Math.atan2(Math.sin(virage), Math.cos(virage)) / (demiFen * DS),
       equilibre = 11.8 * (Math.max(v1[i], v2[i]) * 3.6) ** 2 * cap * part;

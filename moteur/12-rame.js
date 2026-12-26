@@ -494,8 +494,8 @@ function peinsVoiture({ g: ctx, e: lum, X: versX, side, q: rug }) {
     ctx.fillStyle = coulBande;
     rectArrondi(ctx, versX(8.6), versY(1.62), versX(9.7), versY(1.94), 8);
     for (const x of [ctx, lum]) {
-      ec(x, 'Montréal', 9.15, 1.85, 13, '#ffb03a');
-      ec(x, 'Ottawa', 9.15, 1.7, 13, '#ffb03a');
+      ec(x, LGN.gares[0], 9.15, 1.85, 13, '#ffb03a');
+      ec(x, LGN.gares.at(-1), 9.15, 1.7, 13, '#ffb03a');
     }
   });
   // toit : longues nervures, presque invisibles
@@ -812,7 +812,8 @@ const flip = pt => {
   vVia = dist => isVia(PS(dist)),
   vG = (x, y, dist) => gA(x, y, PS(dist));
 function atT(s, dec = 2.25, dh = 0) {
-  if (!op.stop || s < LS - 170 || s > LE + 195) return at(s, dec, dh);
+  if (s >= V0) return (Math.abs(dec) === 2.25 ? dec < 0 : DIR < 0) ? retour(s, dec, dh) : at(s, dec, dh);
+  if (!op.stop || pli(s) < LS - 170 || pli(s) > LE + 195) return at(s, dec, dh);
   const pt = at(s, dec + DIR * 4.5 * sdg(s), dh),
     devie = DIR * (sdg(s + 1) - sdg(s - 1)) * 2.25,
     x = pt.hx + pt.hy * devie,

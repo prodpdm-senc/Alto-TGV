@@ -42,7 +42,7 @@ function labels(oeil, lk, dt) {
       dz = -(lieu.y - oeil.y),
       dist = Math.hypot(dx, dy, dz);
     etiq.position.set(dx, dy, dz);
-    etiq.visible = mode !== 'cine' && mode !== 'cab' && !etiq.userData.hid && dist > 350 && dist < 9500;
+    etiq.visible = mode !== 'cine' && !aBord() && !etiq.userData.hid && dist > 350 && dist < 9500;
     if (etiq.visible) {
       const taille = etiq.userData.k * lk * clamp(1.2 - dist / 14000, 0.62, 1.1);
       etiq.scale.set(taille * etiq.userData.r, taille, 1);

@@ -46,7 +46,8 @@ function rowH(i) {
     nbCol = OO.length,
     fz = pt.z - 0.9,
     viaduc = isVia(s),
-    open = !inTun(s) && !viaduc;
+    open = !inTun(s) && !viaduc,
+    emp = s < V0 ? null : eV(s).map((x, k) => (k ? Math.max(6.8, x + 4.5) : Math.min(-6.8, x - 4.5)));
   rangee = { h: new Float32Array(nbCol), n: new Uint8Array(nbCol) };
   for (let j = 0; j < nbCol; j++) {
     const off = OO[j],
@@ -61,7 +62,12 @@ function rowH(i) {
         rangee.n[j] = ab < 8 ? 1 : 0;
         continue;
       }
-      const ecart = ab - (s > LAV - 25 && s < 16110 ? HW(s) : 6.8);
+      let ecart = ab - (s > LAV - 25 && s < LGN.tranchee ? HW(s) : 6.8);
+      if (emp) {
+        // la première colonne hors de l'emprise reste plane
+        const pres = OO[off < 0 ? j + 1 : j - 1] ?? 0;
+        ecart = pres > emp[0] && pres < emp[1] ? 0 : Math.max(emp[0] - off, off - emp[1]);
+      }
       if (ecart <= 0) {
         hh = fz;
         rangee.n[j] = 1;

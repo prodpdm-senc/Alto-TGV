@@ -1,8 +1,9 @@
 // ---------- terrain de fond : comble l'horizon et les abords des extrémités ----------
 const covd = (x, y) => {
-  const i = clamp(((x - trace.x0) / E2) | 0, 0, elev.W - 1),
-    j = clamp(((y - trace.y0) / E2) | 0, 0, elev.H - 1);
-  return elev.d[(j * elev.W + i) * 3 + 2] > 127;
+  const i = clamp(((x - trace.x0) / E2) | 0, 0, EW - 1),
+    j = clamp(((y - trace.y0) / E2) | 0, 0, EH - 1);
+  const k = rangEl(i, j);
+  return k >= 0 && elev.d[k * 3 + 2] > 127;
 };
 const bgN = 170,
   bgS = 120;

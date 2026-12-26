@@ -25,18 +25,18 @@ function strip() {
     ctx.stroke();
     ctx.font = '13px Overpass,sans-serif';
     for (const [s, sGare, align] of [
-      [0, 'Montréal', 'left'],
-      [(LS + LE) / 2, 'Laval', 'left'],
-      [longLigne, 'Ottawa', 'right'],
+      [0, LGN.gares[0], 'left'],
+      ...GI.map(g => [(LS + LE) / 2 + g.dg, g.nom, 'left']),
+      [longLigne, LGN.gares.at(-1), 'right'],
     ]) {
       ctx.fillStyle = '#f6f4ee';
       ctx.beginPath();
       ctx.arc(versX(s), y, 4.5, 0, 7);
       ctx.fill();
-      if (sGare === 'Laval' && larg < 760) continue;
+      if (s && s < longLigne && larg < 760) continue;
       ctx.fillStyle = '#b9c2c4';
       ctx.textAlign = align;
-      ctx.fillText(sGare, align === 'right' ? larg : sGare === 'Laval' ? versX(s) : 0, haut - 3);
+      ctx.fillText(sGare, align === 'right' ? larg : versX(s), haut - 3);
     }
     return;
   }

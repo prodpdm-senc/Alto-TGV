@@ -110,11 +110,14 @@ function batimentGare(add, put, H0) {
 // ---------- tronçons : gares et quais ----------
 // gare de Laval
 function decorGareLaval(decor) {
-  const { s0, s1, g: groupe, org, add, inst, put } = decor;
+  const { s0, s1, g: groupe, org, add, inst, put } = decor,
+    dg = s0 - pli(s0), // décalage de la deuxième gare
+    Q0 = LS + dg,
+    Q1 = LE + dg;
   // gare de Laval : tranchée murée, 4 voies, quais de 6 m
   {
-    const sDeb = Math.max(LS - 165, s0),
-      sFin = Math.min(LE + 190, s1);
+    const sDeb = Math.max(Q0 - 165, s0),
+      sFin = Math.min(Q1 + 190, s1);
     if (sFin - sDeb > 5) {
       voiesAQuai({ g: groupe, org, add, A: sDeb, B: sFin });
       const po = [];
@@ -129,13 +132,13 @@ function decorGareLaval(decor) {
       });
     }
     const Wa = Math.max(LAV - 20, s0),
-      Wb = Math.min(16110, s1);
+      Wb = Math.min(LGN.tranchee, s1);
     if (Wb - Wa > 5)
       for (const sd of [-1, 1]) {
         murTranchee({ org, add, Wa, Wb, sd });
       }
-    const Qa = Math.max(LS, s0),
-      Qb = Math.min(LE, s1);
+    const Qa = Math.max(Q0, s0),
+      Qb = Math.min(Q1, s1);
     if (Qb - Qa > 5) {
       for (const sd of [-1, 1]) {
         add(
@@ -191,7 +194,7 @@ function decorGareLaval(decor) {
         );
       }
     }
-    const H0 = (LS + LE) / 2;
+    const H0 = (Q0 + Q1) / 2;
     if (H0 >= s0 && H0 < s1) {
       batimentGare(add, put, H0);
     }
@@ -201,10 +204,8 @@ function decorGareLaval(decor) {
 // quais du Bassin Peel et d’Ottawa
 function decorQuais(decor) {
   const { s0, s1, org, add, inst, put } = decor;
-  for (const [debut, fin] of [
-    [10, 270],
-    [longLigne - 330, longLigne - 5],
-  ]) {
+  if (s0 >= V0) return void CAB.reseau.quais(decor);
+  for (const [debut, fin] of LGN.quais(longLigne)) {
     const sDeb = Math.max(debut, s0),
       sFin = Math.min(fin, s1);
     if (sFin - sDeb < 5) continue;
